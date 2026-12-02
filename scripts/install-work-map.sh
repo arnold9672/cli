@@ -3,12 +3,47 @@
 # SPDX-License-Identifier: MIT
 set -euo pipefail
 
+action="${1:-install}"
+if [[ $# -gt 1 ]]; then
+  printf 'Usage: install-work-map.sh [--uninstall]\n' >&2
+  exit 1
+fi
+case "$action" in
+  install|--uninstall) ;;
+  -h|--help)
+    printf 'Usage: install-work-map.sh [--uninstall]\n'
+    exit 0
+    ;;
+  *)
+    printf 'Unknown option: %s\n' "$action" >&2
+    exit 1
+    ;;
+esac
+
 repo="${LARK_CLI_MEMORY_REPO:-https://github.com/arnold9672/cli.git}"
 branch="${LARK_CLI_MEMORY_BRANCH:-codex/work-map-only}"
 [[ "$(git check-ref-format --branch "$branch")" == "$branch" ]] || exit 1
 source_dir="${LARK_CLI_MEMORY_DIR:-$HOME/.lark-cli-memory}"
 prefix="${LARK_CLI_PREFIX:-$HOME/.local}"
 app_dir="$prefix/libexec/lark-memory-cli"
+
+if [[ "$action" == "--uninstall" ]]; then
+  if [[ -z "${LARK_CLI_MEMORY_DIR:-}" && -f "$app_dir/update-source" ]]; then
+    source_dir="$(git config --file "$app_dir/update-source" --get install.sourceDir)"
+  fi
+  if [[ -z "${LARK_CLI_PREFIX:-}" ]]; then
+    prefix="$(git -C "$source_dir" config --local --get larkMemory.prefix 2>/dev/null)" || prefix="$HOME/.local"
+  fi
+  if [[ ! -f "$source_dir/skills/memory-managed-skills.txt" ]]; then
+    printf 'Cannot locate the installed CLI source at %s. Set LARK_CLI_MEMORY_DIR for a custom installation.\n' "$source_dir" >&2
+    exit 1
+  fi
+  control="$(mktemp "${TMPDIR:-/tmp}/work-map-uninstall.XXXXXX")"
+  trap 'rm -f "$control"' EXIT
+  curl -fsSL "https://raw.githubusercontent.com/arnold9672/cli/$branch/scripts/memoryctl.sh" -o "$control"
+  LARK_CLI_MEMORY_DIR="$source_dir" LARK_CLI_PREFIX="$prefix" bash "$control" uninstall
+  exit 0
+fi
 
 if [[ -d "$source_dir/.git" ]]; then
   cd "$source_dir"

@@ -4,7 +4,7 @@
 
 ## 安装和授权
 
-新用户安装、旧通用版卸载重装、配置授权和后续更新的命令见 [README](./README.md)。发布仓库为 `arnold9672/cli`，分支为 `codex/work-map-only`。
+新用户和旧通用版用户共用一键安装命令，同一脚本接受 `--uninstall` 执行一键卸载。安装、卸载、授权和后续更新的命令见 [README](./README.md)。发布仓库为 `arnold9672/cli`，分支为 `codex/work-map-only`。
 
 安装后执行 `lark-memory-cli memory --help`，Memory 域应只列出 `+get`。重开 Codex 或其他 Agent 会话后，工作地图专用的 `memory-get` Skill 生效。可以询问“我手上有哪些项目”“这个项目我负责什么”，或显式使用 `$memory-get`。
 

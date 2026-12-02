@@ -12,9 +12,9 @@ lark-memory-cli memory +get --memory-key work_map --as user --sub-key '<根图�
 
 根图和子图使用服务端默认变体，默认走 PPE 泳道 `ppe_memory_build_283`。可通过 `LARKSUITE_CLI_MEMORY_TT_ENV` 覆盖泳道。完整的调用和返回约定见 [工作地图使用指南](./MEMORY_SHORTCUTS.md)。
 
-## 新用户安装
+## 一键安装或迁移
 
-需要 Git、curl、Bash 和 Go 1.23+。发布仓库为 `arnold9672/cli`，分支为 `codex/work-map-only`。以下命令使用默认安装目录：
+新用户和已安装旧通用版的用户均可直接执行以下命令。安装器自动迁移到工作地图分支、归档旧 Skill。需要 Git、curl、Bash 和 Go 1.23+。发布仓库为 `arnold9672/cli`，分支为 `codex/work-map-only`：
 
 ```bash
 bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/arnold9672/cli/codex/work-map-only/scripts/install-work-map.sh | bash'
@@ -28,16 +28,12 @@ lark-memory-cli config init
 lark-memory-cli auth login --scope "memory:hub"
 ```
 
-## 已安装用户卸载重装
+## 一键卸载和重装
 
-先下载发布分支的新版卸载器。旧通用版用户也可以使用这条命令，包括本地控制脚本尚未提供 `uninstall` 的版本：
+需要卸载时，在同一个脚本后加 `--uninstall`。脚本会定位默认安装或读取安装记录，下载新版卸载器，因此旧通用版也适用，卸载只需要 Git、curl 和 Bash：
 
 ```bash
-work_map_ctl="$(mktemp /tmp/work-map-ctl.XXXXXX)" &&
-curl -fsSL \
-  https://raw.githubusercontent.com/arnold9672/cli/codex/work-map-only/scripts/memoryctl.sh \
-  -o "$work_map_ctl" &&
-bash "$work_map_ctl" uninstall
+bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/arnold9672/cli/codex/work-map-only/scripts/install-work-map.sh | bash -s -- --uninstall'
 ```
 
 卸载会删除命令入口、二进制、受管 Skill 和控制脚本。源码目录、共享 Skill、旧 Skill 归档和飞书登录配置会保留。接着重新安装：
@@ -49,7 +45,7 @@ export PATH="$HOME/.local/bin:$PATH"
 
 安装器复用源码目录并切换到工作地图分支，安装工作地图专用的 `memory-get` Skill，归档旧版遗留入口。已有有效登录态会继续复用，需要重新授权时执行 `lark-memory-cli auth login --scope "memory:hub"`。
 
-上述卸载命令使用默认源码目录 `~/.lark-cli-memory` 和安装前缀 `~/.local`，也会读取源码目录中记录的前缀。自定义安装请设置对应的 `LARK_CLI_MEMORY_DIR` 和 `LARK_CLI_PREFIX` 后再执行。
+默认源码目录为 `~/.lark-cli-memory`，安装前缀为 `~/.local`。新版安装记录中的自定义源码目录会自动识别。自定义安装前缀的用户可通过 `LARK_CLI_PREFIX` 指定前缀，缺少安装记录的自定义源码目录可通过 `LARK_CLI_MEMORY_DIR` 指定。
 
 ## 验证和使用
 
@@ -77,7 +73,7 @@ lark-memory-cli update --check --json
 lark-memory-cli --update
 ```
 
-两条命令都使用安装时记录的源码目录和分支，从该目录的 `origin` 获取更新。旧安装缺少记录时使用其源码当前分支。首次从旧通用版迁移时按上面的卸载重装流程操作。
+两条命令都使用安装时记录的源码目录和分支，从该目录的 `origin` 获取更新。旧安装缺少记录时使用其源码当前分支。首次从旧通用版迁移时直接执行一键安装命令。
 
 如果以后从另一个发布分支安装，在安装时设置 `LARK_CLI_MEMORY_BRANCH`。新仓库可指定 `LARK_CLI_MEMORY_REPO` 和独立的 `LARK_CLI_MEMORY_DIR`。同一个默认安装位置代表一个版本；并行发行的产品需要各自的命令入口和 Skill 名。
 
