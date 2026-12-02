@@ -2,6 +2,12 @@
 
 `memory +get` 接受 `--memory-key work_map`，以当前飞书用户身份读取工作地图。所需 scope 为 `memory:hub`。
 
+## 安装和授权
+
+新用户安装、旧通用版卸载重装、配置授权和后续更新的命令见 [README](./README.md)。发布仓库为 `arnold9672/cli`，分支为 `codex/work-map-only`。
+
+安装后执行 `lark-memory-cli memory --help`，Memory 域应只列出 `+get`。重开 Codex 或其他 Agent 会话后，工作地图专用的 `memory-get` Skill 生效。可以询问“我手上有哪些项目”“这个项目我负责什么”，或显式使用 `$memory-get`。
+
 ## 从根图定位项目
 
 ```bash
@@ -16,8 +22,10 @@ lark-memory-cli memory +get --memory-key work_map --as user
 
 ```bash
 lark-memory-cli memory +get --memory-key work_map --as user \
-  --sub-key projects/map-protocol --sub-key workflows/oncall
+  --sub-key '<根图中的项目 node_id>' --sub-key '<根图中的工作流 node_id>'
 ```
+
+上面的两个值是占位符，执行时替换为本次根图中实际存在的标识。只需要一张子图时传一个 `--sub-key` 即可。
 
 - 重复传 `--sub-key`，每次最多读取 50 项。键是由字母、数字、下划线或连字符组成的相对路径，最多 6 层。
 - `data.items` 按请求顺序返回，即使只传一个键也使用数组。每项用 `ok` 判断成功情况。任一项失败时退出码非零，标准输出仍保留各项结果。
