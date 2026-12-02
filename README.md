@@ -12,9 +12,13 @@ lark-memory-cli memory +get --memory-key work_map --as user --sub-key '<根图�
 
 根图和子图使用服务端默认变体，默认走 PPE 泳道 `ppe_memory_build_283`。可通过 `LARKSUITE_CLI_MEMORY_TT_ENV` 覆盖泳道。完整的调用和返回约定见 [工作地图使用指南](./MEMORY_SHORTCUTS.md)。
 
-## 一键安装或迁移
+## 首次安装
 
-新用户和已安装旧通用版的用户均可直接执行以下命令。安装器自动迁移到工作地图分支、归档旧 Skill。需要 Git、curl、Bash 和 Go 1.23+。发布仓库为 `arnold9672/cli`，分支为 `codex/work-map-only`：
+可以把下面这句话直接发给 Codex 或其他 Agent：
+
+> 请参考这份文档，帮我首次安装工作地图版 `lark-memory-cli`，完成必要授权后测试根图和子图读取，并验证与 `lark-cli` 的命令入口、登录配置和 Skill 是否兼容。[安装文档](https://github.com/arnold9672/cli/blob/codex/work-map-only/README.md)
+
+手动安装需要 Git、curl、Bash 和 Go 1.23+。发布仓库为 `arnold9672/cli`，分支为 `codex/work-map-only`：
 
 ```bash
 bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/arnold9672/cli/codex/work-map-only/scripts/install-work-map.sh | bash'
@@ -28,9 +32,13 @@ lark-memory-cli config init
 lark-memory-cli auth login --scope "memory:hub"
 ```
 
-## 一键卸载和重装
+## 已有安装，升级到工作地图
 
-需要卸载时，在同一个脚本后加 `--uninstall`。脚本会定位默认安装或读取安装记录，下载新版卸载器，因此旧通用版也适用，卸载只需要 Git、curl 和 Bash：
+可以把下面这句话直接发给 Codex 或其他 Agent：
+
+> 请参考这份文档，先卸载本机已有的 `lark-memory-cli`，保留飞书登录配置，再安装工作地图版，完成后测试根图和子图读取，并验证与 `lark-cli` 的命令入口、登录配置和 Skill 是否兼容。[安装文档](https://github.com/arnold9672/cli/blob/codex/work-map-only/README.md)
+
+手动操作时先卸载，再重新安装。卸载在同一个脚本后加 `--uninstall`，脚本会定位默认安装或读取安装记录，并下载新版卸载器。已有通用版也可以这样卸载，只需要 Git、curl 和 Bash：
 
 ```bash
 bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/arnold9672/cli/codex/work-map-only/scripts/install-work-map.sh | bash -s -- --uninstall'
@@ -66,14 +74,14 @@ lark-memory-cli memory +get --memory-key work_map --as user --dry-run
 
 安装完成后重开 Codex 或其他 Agent 会话，加载工作地图的 `memory-get` Skill。可直接询问“我手上有哪些项目”“这个项目我负责什么”，或显式使用 `$memory-get`。
 
-## 升级
+## 工作地图版本后续更新
 
 ```bash
 lark-memory-cli update --check --json
 lark-memory-cli --update
 ```
 
-两条命令都使用安装时记录的源码目录和分支，从该目录的 `origin` 获取更新。旧安装缺少记录时使用其源码当前分支。首次从旧通用版迁移时直接执行一键安装命令。
+两条命令都使用安装时记录的源码目录和分支，从该目录的 `origin` 获取更新。缺少安装记录时使用其源码当前分支。已有通用版升级到工作地图时，按前面的卸载重装流程操作。
 
 如果以后从另一个发布分支安装，在安装时设置 `LARK_CLI_MEMORY_BRANCH`。新仓库可指定 `LARK_CLI_MEMORY_REPO` 和独立的 `LARK_CLI_MEMORY_DIR`。同一个默认安装位置代表一个版本；并行发行的产品需要各自的命令入口和 Skill 名。
 
