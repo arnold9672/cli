@@ -157,7 +157,8 @@ func (u *Updater) DetectInstallMethod() DetectResult {
 func detectMemorySourceInstall(resolved string) (DetectResult, bool) {
 	clean := filepath.Clean(resolved)
 	appDir := filepath.Dir(clean)
-	if filepath.Base(clean) != "lark-cli" || filepath.Base(appDir) != "lark-work-map-cli" {
+	commandName := filepath.Base(appDir)
+	if filepath.Base(clean) != "lark-cli" || (commandName != "lark-work-map-cli" && commandName != "lark-memory-cli") {
 		return DetectResult{}, false
 	}
 	libexecDir := filepath.Dir(appDir)
@@ -166,6 +167,9 @@ func detectMemorySourceInstall(resolved string) (DetectResult, bool) {
 	}
 	prefix := filepath.Dir(libexecDir)
 	sourceDir, err := memorySourceDir()
+	if commandName == "lark-memory-cli" {
+		sourceDir, err = legacyWorkMapSourceDir()
+	}
 	if err != nil {
 		sourceDir = ""
 	}
@@ -174,8 +178,19 @@ func detectMemorySourceInstall(resolved string) (DetectResult, bool) {
 		ResolvedPath: clean,
 		SourceDir:    sourceDir,
 		AppDir:       appDir,
-		WrapperPath:  filepath.Join(prefix, "bin", "lark-work-map-cli"),
+		WrapperPath:  filepath.Join(prefix, "bin", commandName),
 	}, true
+}
+
+func legacyWorkMapSourceDir() (string, error) {
+	if dir := strings.TrimSpace(os.Getenv("LARK_CLI_MEMORY_DIR")); dir != "" {
+		return dir, nil
+	}
+	home, err := vfs.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".lark-cli-memory"), nil
 }
 
 func memorySourceDir() (string, error) {

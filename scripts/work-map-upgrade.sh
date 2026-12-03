@@ -6,7 +6,7 @@ set -euo pipefail
 SOURCE_DIR="${LARK_CLI_WORK_MAP_DIR:-$HOME/.lark-cli-work-map}"
 PREFIX="${LARK_CLI_WORK_MAP_PREFIX:-$HOME/.local}"
 MEMORY_CLI="${LARK_CLI_WORK_MAP_UPDATE_BIN:-$PREFIX/bin/lark-work-map-cli}"
-CONTROL="$SOURCE_DIR/bin/workmapctl"
+CONTROL="${LARK_CLI_WORK_MAP_CONTROL_BIN:-$SOURCE_DIR/bin/workmapctl}"
 MIN_GO_MAJOR=1
 MIN_GO_MINOR=23
 

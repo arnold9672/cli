@@ -4,9 +4,63 @@
 package selfupdate
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestLegacyWorkMapRecordWithoutEdition(t *testing.T) {
+	source := t.TempDir()
+	app := filepath.Join(t.TempDir(), "lark-memory-cli")
+	if err := os.MkdirAll(app, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mustRunMemoryGit(t, source, "init", "-b", "jhn_memory")
+	if _, _, err := memoryUpdateSource(app, source); err == nil {
+		t.Fatal("legacy directory without evidence was treated as a work map")
+	}
+	mustRunMemoryGit(t, app, "config", "--file", memoryInstallRecord, "install.sourceDir", source)
+	mustRunMemoryGit(t, app, "config", "--file", memoryInstallRecord, "install.branch", workMapBranch)
+	got, branch, err := memoryUpdateSource(app, source)
+	if err != nil || got != source || branch != workMapBranch {
+		t.Fatalf("legacy record = %q, %q, %v", got, branch, err)
+	}
+	mustRunMemoryGit(t, app, "config", "--file", memoryInstallRecord, "install.branch", "jhn_memory")
+	if _, _, err := memoryUpdateSource(app, source); err == nil {
+		t.Fatal("a generic Memory record was accepted as a legacy work map")
+	}
+	if err := writeWorkMapInstallRecord(app, source, workMapBranch); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustRunMemoryGit(t, app, "config", "--file", memoryInstallRecord, "--get", "install.edition"); strings.TrimSpace(got) != workMapEdition {
+		t.Fatalf("edition = %q", got)
+	}
+}
+
+func TestWorkMapUpdateMissingControllerKeepsBinary(t *testing.T) {
+	source, app := t.TempDir(), t.TempDir()
+	mustRunMemoryGit(t, source, "init", "-b", workMapBranch)
+	mustRunMemoryGit(t, source, "config", "user.name", "Update test")
+	mustRunMemoryGit(t, source, "config", "user.email", "test@example.invalid")
+	writeTestSkill(t, source, memoryPrimarySkill, "map")
+	writeManagedMemorySkillsManifest(t, source, memoryPrimarySkill)
+	mustRunMemoryGit(t, source, "add", ".")
+	mustRunMemoryGit(t, source, "commit", "-m", "release without controller")
+	mustRunMemoryGit(t, source, "remote", "add", "origin", source)
+	if err := writeWorkMapInstallRecord(app, source, workMapBranch); err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(app, "lark-cli")
+	if err := os.WriteFile(binary, []byte("old binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := New().UpdateWorkMapSource(WorkMapUpdateOptions{AppDir: app, SourceDir: source, WrapperPath: filepath.Join(t.TempDir(), "lark-work-map-cli")})
+	if err == nil || !strings.Contains(err.Error(), "update controller") {
+		t.Fatalf("missing controller error = %v", err)
+	}
+	assertFileContent(t, binary, "old binary")
+}
 
 func TestMigrateMemoryOrigin(t *testing.T) {
 	tests := []struct {

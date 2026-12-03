@@ -54,6 +54,7 @@ script-test:
 	bash scripts/workmapctl.test.sh
 	bash scripts/install-work-map.test.sh
 	bash scripts/work-map-update.test.sh
+	python3 scripts/work-map-compat.test.py
 	bash scripts/work-map-upgrade.test.sh
 	$(NODE) --test scripts/semantic-review-verify-artifact.test.js scripts/pr-quality-summary.test.js scripts/semantic-review-publish.test.js scripts/ci-quality-summary-publish.test.js
 

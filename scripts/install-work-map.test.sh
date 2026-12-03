@@ -7,6 +7,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/work-map-install-test.XXXXXX")"
 trap 'rm -rf "$test_root"' EXIT
 mkdir -p "$test_root/bin"
+test_path="$test_root/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 # Download the maintained controller from the fixture instead of the network.
 cat > "$test_root/bin/curl" <<'EOF'
@@ -43,7 +44,7 @@ for mode in legacy recorded; do
   fi
 
   # This is the same stdin entry point used by the one-line uninstall.
-  HOME="$test_home" PATH="$test_root/bin:$PATH" \
+  HOME="$test_home" PATH="$test_path" \
     LARK_CLI_WORK_MAP_DIR="" LARK_CLI_WORK_MAP_PREFIX="" \
     WORK_MAP_TEST_CONTROLLER="$repo_root/scripts/workmapctl.sh" \
     bash -s -- --uninstall < "$repo_root/scripts/install-work-map.sh"
@@ -56,10 +57,12 @@ done
 seed="$test_root/release"
 test_home="$test_root/install"
 prefix="$test_home/.local"
-mkdir -p "$seed/scripts" "$seed/skills/work-map" "$seed/skills/lark-shared" "$prefix/bin"
+mkdir -p "$seed/scripts" "$seed/skills/work-map" "$seed/skills/memory-get" "$seed/skills/lark-shared" "$prefix/bin"
 cp "$repo_root/scripts/workmapctl.sh" "$repo_root/scripts/work-map-upgrade.sh" "$seed/scripts/"
 printf 'work-map\n' > "$seed/skills/work-map-managed-skills.txt"
 printf 'work map\n' > "$seed/skills/work-map/SKILL.md"
+printf 'memory-get\n' > "$seed/skills/memory-managed-skills.txt"
+printf 'legacy work map selector\n' > "$seed/skills/memory-get/SKILL.md"
 printf 'shared\n' > "$seed/skills/lark-shared/SKILL.md"
 git -C "$seed" init -q -b codex/work-map-only
 git -C "$seed" config user.name "Installer test"
@@ -79,7 +82,7 @@ mkdir -p "$test_home/.agents/skills/memory-get" "$test_home/.lark-cli-memory"
 printf 'memory ready\n' > "$prefix/bin/lark-memory-cli"
 printf 'memory skill unchanged\n' > "$test_home/.agents/skills/memory-get/SKILL.md"
 printf 'source unchanged\n' > "$test_home/.lark-cli-memory/marker"
-HOME="$test_home" GO_BIN="$test_root/bin/go" LARK_CLI_WORK_MAP_REPO="$seed" \
+HOME="$test_home" PATH="$test_path" GO_BIN="$test_root/bin/go" LARK_CLI_WORK_MAP_REPO="$seed" \
   LARK_CLI_WORK_MAP_DIR="" LARK_CLI_WORK_MAP_PREFIX="" \
   LARK_CLI_MEMORY_DIR="$test_home/.lark-cli-memory" \
   bash -s < "$repo_root/scripts/install-work-map.sh" >/dev/null
@@ -89,6 +92,31 @@ HOME="$test_home" GO_BIN="$test_root/bin/go" LARK_CLI_WORK_MAP_REPO="$seed" \
 grep -qxF 'memory ready' "$prefix/bin/lark-memory-cli"
 grep -qxF 'memory skill unchanged' "$test_home/.agents/skills/memory-get/SKILL.md"
 grep -qxF 'source unchanged' "$test_home/.lark-cli-memory/marker"
+
+# Reinstall into a recorded custom prefix without exporting the prefix again.
+test_home="$test_root/custom-prefix"
+custom_prefix="$test_home/custom"
+HOME="$test_home" PATH="$test_path" GO_BIN="$test_root/bin/go" LARK_CLI_WORK_MAP_REPO="$seed" \
+  LARK_CLI_WORK_MAP_DIR="" LARK_CLI_WORK_MAP_PREFIX="$custom_prefix" \
+  bash -s < "$repo_root/scripts/install-work-map.sh" >/dev/null
+HOME="$test_home" PATH="$test_path" GO_BIN="$test_root/bin/go" LARK_CLI_WORK_MAP_REPO="$seed" \
+  LARK_CLI_WORK_MAP_DIR="" LARK_CLI_WORK_MAP_PREFIX="" \
+  bash -s < "$repo_root/scripts/install-work-map.sh" >/dev/null
+[[ -x "$custom_prefix/bin/lark-work-map-cli" && ! -e "$test_home/.local/libexec/lark-work-map-cli" ]]
+[[ "$(git -C "$test_home/.lark-cli-work-map" config --get larkWorkMap.prefix)" == "$custom_prefix" ]]
+
+# A custom source is recovered through the installed command's record.
+test_home="$test_root/custom-source-and-prefix"
+custom_prefix="$test_home/custom"
+custom_source="$test_home/source"
+HOME="$test_home" PATH="$test_path" GO_BIN="$test_root/bin/go" LARK_CLI_WORK_MAP_REPO="$seed" \
+  LARK_CLI_WORK_MAP_DIR="$custom_source" LARK_CLI_WORK_MAP_PREFIX="$custom_prefix" \
+  bash -s < "$repo_root/scripts/install-work-map.sh" >/dev/null
+HOME="$test_home" PATH="$custom_prefix/bin:$test_path" GO_BIN="$test_root/bin/go" LARK_CLI_WORK_MAP_REPO="$seed" \
+  LARK_CLI_WORK_MAP_DIR="" LARK_CLI_WORK_MAP_PREFIX="" \
+  bash -s < "$repo_root/scripts/install-work-map.sh" >/dev/null
+[[ ! -e "$test_home/.local/libexec/lark-work-map-cli" && ! -e "$test_home/.lark-cli-work-map" ]]
+[[ "$(git config --file "$custom_prefix/libexec/lark-work-map-cli/update-source" --get install.sourceDir)" == "$custom_source" ]]
 
 if bash "$repo_root/scripts/install-work-map.sh" --unknown >/dev/null 2>&1; then
   printf 'Installer accepted an unknown option\n' >&2

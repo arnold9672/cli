@@ -49,6 +49,38 @@ test -x "$prefix/bin/lark-work-map-cli" || fail 'work map wrapper missing'
 test -f "$test_home/.agents/skills/work-map/SKILL.md" || fail 'work map skill missing'
 assert_memory_intact
 
+# A restored legacy controller operates only on a verified old work map install.
+legacy_home="$test_root/legacy-home"
+legacy_source="$legacy_home/.lark-cli-memory"
+legacy_prefix="$legacy_home/.local"
+legacy_app="$legacy_prefix/libexec/lark-memory-cli"
+mkdir -p "$legacy_source/scripts" "$legacy_source/bin" "$legacy_source/skills/memory-get" "$legacy_app" "$legacy_prefix/bin"
+cp "$repo_root/scripts/workmapctl.sh" "$repo_root/scripts/memoryctl.sh" "$legacy_source/scripts/"
+cp "$repo_root/scripts/memoryctl.sh" "$legacy_source/bin/memoryctl"
+printf 'memory-get\n' > "$legacy_source/skills/memory-managed-skills.txt"
+printf 'legacy map selector\n' > "$legacy_source/skills/memory-get/SKILL.md"
+printf '#!/bin/sh\nexit 0\n' > "$legacy_app/lark-cli"
+chmod +x "$legacy_app/lark-cli"
+printf 'current map command unchanged\n' > "$legacy_prefix/bin/lark-work-map-cli"
+git config --file "$legacy_app/update-source" install.sourceDir "$legacy_source"
+git config --file "$legacy_app/update-source" install.branch codex/work-map-only
+run_legacy_control() {
+  HOME="$legacy_home" LARK_CLI_MEMORY_DIR="$legacy_source" LARK_CLI_PREFIX="$legacy_prefix" \
+    bash "$legacy_source/bin/memoryctl" "$@"
+}
+run_legacy_control enable >/dev/null
+git config --file "$legacy_app/update-source" install.edition memory
+if run_legacy_control disable >/dev/null 2>&1; then fail 'legacy shim accepted generic Memory ownership'; fi
+test -f "$legacy_prefix/bin/lark-memory-cli" || fail 'wrong-owner action changed the wrapper'
+git config --file "$legacy_app/update-source" --unset install.edition
+run_legacy_control disable >/dev/null
+run_legacy_control refresh >/dev/null
+test ! -e "$legacy_prefix/bin/lark-memory-cli" || fail 'legacy refresh enabled the wrapper'
+test -f "$legacy_home/.agents/skills/.disabled/memory-get/SKILL.md" || fail 'legacy disabled selector missing'
+run_legacy_control uninstall >/dev/null
+test ! -e "$legacy_app/lark-cli" || fail 'legacy uninstall left its binary'
+grep -qxF 'current map command unchanged' "$legacy_prefix/bin/lark-work-map-cli" || fail 'legacy controller changed current work map'
+
 mkdir -p "$test_home/.codex/skills/work-map"
 printf 'work map duplicate\n' > "$test_home/.codex/skills/work-map/SKILL.md"
 run_control refresh >/dev/null

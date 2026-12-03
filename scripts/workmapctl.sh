@@ -22,6 +22,33 @@ MANAGED_SKILLS_FILE="$SOURCE_DIR/skills/work-map-managed-skills.txt"
 MANAGED_SKILLS=()
 PRIMARY_SKILL="work-map"
 LEGACY_PRIMARY_SKILL="work-map"
+CONTROL_NAME="workmapctl"
+COMMAND_NAME="lark-work-map-cli"
+if [[ "${LARK_CLI_WORK_MAP_LEGACY_INSTALL:-0}" == "1" ]]; then
+  record="$PREFIX/libexec/lark-memory-cli/update-source"
+  if [[ -f "$record" ]]; then
+    recorded_branch="$(git config --file "$record" --get install.branch)"
+    recorded_edition="$(git config --file "$record" --get install.edition || true)"
+    [[ "$recorded_branch" == "codex/work-map-only" && ( -z "$recorded_edition" || "$recorded_edition" == "work-map" ) ]] || {
+      printf 'memoryctl: installation does not belong to the legacy work map CLI\n' >&2
+      exit 1
+    }
+  else
+    [[ "$(git -C "$SOURCE_DIR" symbolic-ref --short HEAD)" == "codex/work-map-only" ]] || {
+      printf 'memoryctl: cannot identify a legacy work map installation\n' >&2
+      exit 1
+    }
+  fi
+  APP_DIR="$PREFIX/libexec/lark-memory-cli"
+  APP_BIN="$APP_DIR/lark-cli"
+  WRAPPER="$PREFIX/bin/lark-memory-cli"
+  DISABLED_WRAPPER="$DISABLED_BIN_DIR/lark-memory-cli"
+  MANAGED_SKILLS_FILE="$SOURCE_DIR/skills/memory-managed-skills.txt"
+  PRIMARY_SKILL="memory-get"
+  LEGACY_PRIMARY_SKILL="memory-get"
+  CONTROL_NAME="memoryctl"
+  COMMAND_NAME="lark-memory-cli"
+fi
 SHARED_SKILL="lark-shared"
 SKILL_LABELS=("agents")
 SKILL_ROOTS=("$HOME/.agents/skills")
@@ -77,7 +104,7 @@ load_managed_skills() {
     [[ "$existing" != "$PRIMARY_SKILL" ]] || found_primary=true
   done
   [[ "$found_primary" == true ]] || fail "managed skills manifest must include $PRIMARY_SKILL"
-  [[ ${#MANAGED_SKILLS[@]} -eq 1 ]] || fail "work map installation must manage only the work-map skill"
+  [[ ${#MANAGED_SKILLS[@]} -eq 1 ]] || fail "work map installation must manage only the $PRIMARY_SKILL skill"
 }
 
 load_managed_skills
@@ -376,7 +403,7 @@ source_commit() {
 }
 
 command_path() {
-  command -v lark-work-map-cli 2>/dev/null || true
+  command -v "$COMMAND_NAME" 2>/dev/null || true
 }
 
 overall_status() {
@@ -608,9 +635,11 @@ case "$cmd" in
     # Only remove this installation's runtime. Leave source, credentials,
     # shared skills and archives from older installations available.
     if [[ -f "$APP_DIR/update-source" ]]; then
-      [[ "$(git config --file "$APP_DIR/update-source" --get install.edition)" == "work-map" ]] || fail "installation record belongs to a different CLI"
+      if [[ "${LARK_CLI_WORK_MAP_LEGACY_INSTALL:-0}" != "1" ]]; then
+        [[ "$(git config --file "$APP_DIR/update-source" --get install.edition)" == "work-map" ]] || fail "installation record belongs to a different CLI"
+      fi
       owner="$(git config --file "$APP_DIR/update-source" --get install.sourceDir)"
-      [[ "$owner" == "$(cd "$SOURCE_DIR" && pwd)" ]] || fail "this binary belongs to a different checkout: $owner"
+      [[ "$(cd "$owner" && pwd -P)" == "$(cd "$SOURCE_DIR" && pwd -P)" ]] || fail "this binary belongs to a different checkout: $owner"
     fi
     rm -f -- "$WRAPPER" "$DISABLED_WRAPPER" "$APP_BIN" "$APP_DIR/update-source"
     for root in "${SKILL_ROOTS[@]}"; do
@@ -619,7 +648,7 @@ case "$cmd" in
       done
     done
     rmdir "$APP_DIR" 2>/dev/null || true
-    rm -f -- "$SOURCE_DIR/bin/workmapctl"
+    rm -f -- "$SOURCE_DIR/bin/$CONTROL_NAME"
     if [[ "$JSON_OUTPUT" == true ]]; then
       printf '%s\n' '{"ok":true,"status":"uninstalled"}'
     else

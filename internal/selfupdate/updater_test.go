@@ -105,6 +105,45 @@ func TestDetectInstallMethodMemorySource(t *testing.T) {
 	}
 }
 
+func TestDetectLegacyWorkMapInstallKeepsOldPaths(t *testing.T) {
+	oldFS := vfs.DefaultFS
+	t.Cleanup(func() { vfs.DefaultFS = oldFS })
+	t.Setenv("LARK_CLI_MEMORY_DIR", "/home/me/old-map-source")
+	t.Setenv("LARK_CLI_WORK_MAP_DIR", "/home/me/new-map-source")
+	exe := "/home/me/custom/libexec/lark-memory-cli/lark-cli"
+	vfs.DefaultFS = executableTestFS{exe: exe, resolved: exe}
+	got := New().DetectInstallMethod()
+	if got.Method != InstallWorkMapSource || got.SourceDir != "/home/me/old-map-source" || got.WrapperPath != "/home/me/custom/bin/lark-memory-cli" {
+		t.Fatalf("legacy work map detection = %+v", got)
+	}
+}
+
+func TestLegacyWorkMapSkillsPreserveDisabledState(t *testing.T) {
+	home, source := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	writeTestSkill(t, source, legacyWorkMapSkill, "legacy map selector")
+	writeTestSkill(t, source, "lark-shared", "shared")
+	if err := os.WriteFile(filepath.Join(source, "skills", "memory-managed-skills.txt"), []byte("memory-get\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	disabled := filepath.Join(home, ".agents", "skills", ".disabled", legacyWorkMapSkill)
+	if err := os.MkdirAll(disabled, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestSkill(t, filepath.Join(home, ".agents"), "memory-list", "normal Memory list")
+	_, _, warning := syncWorkMapSkillsPreservingState(source, "memory-managed-skills.txt", legacyWorkMapSkill)
+	if warning != "" {
+		t.Fatal(warning)
+	}
+	assertFileContent(t, filepath.Join(disabled, "SKILL.md"), "legacy map selector")
+	assertFileContent(t, filepath.Join(home, ".agents", "skills", "memory-list", "SKILL.md"), "normal Memory list")
+	for _, name := range []string{legacyWorkMapSkill, memoryPrimarySkill} {
+		if _, err := os.Stat(filepath.Join(home, ".agents", "skills", name)); !os.IsNotExist(err) {
+			t.Fatalf("unexpected active skill %s: %v", name, err)
+		}
+	}
+}
+
 func TestSyncMemoryWrapperPreservingStateKeepsDisabledWrapper(t *testing.T) {
 	dir := t.TempDir()
 	appDir := filepath.Join(dir, "app")

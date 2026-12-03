@@ -24,20 +24,36 @@ repo="${LARK_CLI_WORK_MAP_REPO:-https://github.com/arnold9672/cli.git}"
 branch="codex/work-map-only"
 [[ "$(git check-ref-format --branch "$branch")" == "$branch" ]] || exit 1
 source_dir="${LARK_CLI_WORK_MAP_DIR:-$HOME/.lark-cli-work-map}"
-prefix="${LARK_CLI_WORK_MAP_PREFIX:-$HOME/.local}"
+prefix="${LARK_CLI_WORK_MAP_PREFIX:-}"
+if [[ -z "$prefix" ]]; then
+  prefix="$(git -C "$source_dir" config --local --get larkWorkMap.prefix 2>/dev/null)" || prefix=""
+fi
+if [[ -z "$prefix" ]]; then
+  installed_command="$(command -v lark-work-map-cli 2>/dev/null || true)"
+  if [[ "$installed_command" == /* && -f "$installed_command" ]]; then
+    candidate_prefix="$(cd "$(dirname "$installed_command")/.." && pwd)"
+    candidate_record="$candidate_prefix/libexec/lark-work-map-cli/update-source"
+    if [[ -f "$candidate_record" && "$(git config --file "$candidate_record" --get install.edition)" == "work-map" ]]; then
+      prefix="$candidate_prefix"
+    fi
+  fi
+fi
+prefix="${prefix:-$HOME/.local}"
+[[ "$prefix" == /* ]] || { printf 'Work map install prefix must be absolute: %s\n' "$prefix" >&2; exit 1; }
 app_dir="$prefix/libexec/lark-work-map-cli"
 
-if [[ "$action" == "--uninstall" ]]; then
-  if [[ -z "${LARK_CLI_WORK_MAP_DIR:-}" && -f "$app_dir/update-source" ]]; then
-    [[ "$(git config --file "$app_dir/update-source" --get install.edition)" == "work-map" ]] || {
-      printf 'Installation record does not belong to the work map CLI.\n' >&2
-      exit 1
-    }
+if [[ -f "$app_dir/update-source" ]]; then
+  [[ "$(git config --file "$app_dir/update-source" --get install.edition)" == "work-map" ]] || {
+    printf 'Installation record does not belong to the work map CLI.\n' >&2
+    exit 1
+  }
+  if [[ -z "${LARK_CLI_WORK_MAP_DIR:-}" ]]; then
     source_dir="$(git config --file "$app_dir/update-source" --get install.sourceDir)"
   fi
-  if [[ -z "${LARK_CLI_WORK_MAP_PREFIX:-}" ]]; then
-    prefix="$(git -C "$source_dir" config --local --get larkWorkMap.prefix 2>/dev/null)" || prefix="$HOME/.local"
-  fi
+fi
+[[ "$source_dir" == /* ]] || { printf 'Work map source directory must be absolute: %s\n' "$source_dir" >&2; exit 1; }
+
+if [[ "$action" == "--uninstall" ]]; then
   if [[ ! -f "$source_dir/skills/work-map/SKILL.md" ]]; then
     printf 'Cannot locate the installed CLI source at %s. Set LARK_CLI_WORK_MAP_DIR for a custom installation.\n' "$source_dir" >&2
     exit 1
@@ -50,7 +66,7 @@ if [[ "$action" == "--uninstall" ]]; then
 fi
 
 if [[ -d "$source_dir/.git" ]]; then
-  if [[ -f "$source_dir/skills/memory-managed-skills.txt" ]]; then
+  if [[ -f "$source_dir/skills/memory-managed-skills.txt" && ! -f "$source_dir/skills/work-map-managed-skills.txt" ]]; then
     printf 'Source directory belongs to the Memory CLI. Choose a separate LARK_CLI_WORK_MAP_DIR.\n' >&2
     exit 1
   fi

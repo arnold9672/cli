@@ -1,0 +1,2 @@
+# Compatibility manifest for installed work map updaters predating work-map.
+memory-get

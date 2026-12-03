@@ -6,6 +6,7 @@ package selfupdate
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -22,6 +23,7 @@ const (
 	memoryInstallRecord = "update-source"
 	workMapEdition      = "work-map"
 	workMapBranch       = "codex/work-map-only"
+	legacyWorkMapSkill  = "memory-get"
 
 	memoryUpdateGitTimeout   = 2 * time.Minute
 	memoryUpdateBuildTimeout = 10 * time.Minute
@@ -29,7 +31,6 @@ const (
 	memoryDefaultRepoURL     = "https://github.com/arnold9672/cli.git"
 	memoryManagedSkillsFile  = "work-map-managed-skills.txt"
 	memoryPrimarySkill       = "work-map"
-	memoryLegacyPrimarySkill = "work-map"
 	memoryMinimumGoMajor     = 1
 	memoryMinimumGoMinor     = 23
 )
@@ -144,6 +145,17 @@ func (u *Updater) UpdateWorkMapSource(opts WorkMapUpdateOptions) (*WorkMapUpdate
 	if _, err := readManagedMemorySkills(opts.SourceDir); err != nil {
 		return nil, fmt.Errorf("work map update source is not a work-map release: %w", err)
 	}
+	controlName := "workmapctl"
+	if isLegacyWorkMapInstall(opts.AppDir) {
+		controlName = "memoryctl"
+		if _, err := readWorkMapSkills(opts.SourceDir, "memory-managed-skills.txt", legacyWorkMapSkill); err != nil {
+			return nil, err
+		}
+	}
+	// Check the controller before replacing the running binary.
+	if _, err := vfs.ReadFile(filepath.Join(opts.SourceDir, "scripts", controlName+".sh")); err != nil {
+		return nil, fmt.Errorf("read %s update controller: %w", controlName, err)
+	}
 
 	version, err := gitOutput(opts.SourceDir, memoryUpdateGitTimeout, "describe", "--tags", "--always", "--dirty")
 	if err != nil {
@@ -162,7 +174,7 @@ func (u *Updater) UpdateWorkMapSource(opts WorkMapUpdateOptions) (*WorkMapUpdate
 	if err := buildMemoryBinary(opts.SourceDir, opts.AppDir, result.BinaryPath, strings.TrimSpace(modulePath), result.Version); err != nil {
 		return nil, err
 	}
-	controlPath, err := syncMemoryControl(opts.SourceDir)
+	controlPath, err := syncWorkMapControl(opts.SourceDir, controlName)
 	if err != nil {
 		return nil, err
 	}
@@ -172,11 +184,41 @@ func (u *Updater) UpdateWorkMapSource(opts WorkMapUpdateOptions) (*WorkMapUpdate
 		return nil, err
 	}
 	result.WrapperPath = wrapperPath
-	synced, archived, warning := syncMemorySkillsPreservingState(opts.SourceDir)
+	var synced, archived []string
+	var warning string
+	if isLegacyWorkMapInstall(opts.AppDir) {
+		synced, archived, warning = syncWorkMapSkillsPreservingState(opts.SourceDir, "memory-managed-skills.txt", legacyWorkMapSkill)
+		if err := writeWorkMapInstallRecord(opts.AppDir, opts.SourceDir, branch); err != nil {
+			return nil, err
+		}
+	} else {
+		synced, archived, warning = syncMemorySkillsPreservingState(opts.SourceDir)
+	}
 	result.SkillsSynced = synced
 	result.SkillsArchived = archived
 	result.SkillsWarning = warning
 	return result, nil
+}
+
+func isLegacyWorkMapInstall(appDir string) bool {
+	return filepath.Base(appDir) == "lark-memory-cli"
+}
+
+func writeWorkMapInstallRecord(appDir, sourceDir, branch string) error {
+	tmp := filepath.Join(appDir, fmt.Sprintf(".update-source.%d", os.Getpid()))
+	_ = vfs.Remove(tmp)
+	defer vfs.Remove(tmp)
+	for _, field := range [][2]string{
+		{"install.sourceDir", sourceDir}, {"install.branch", branch}, {"install.edition", workMapEdition},
+	} {
+		if _, err := gitOutput(appDir, memoryUpdateGitTimeout, "config", "--file", tmp, field[0], field[1]); err != nil {
+			return err
+		}
+	}
+	if err := vfs.Rename(tmp, filepath.Join(appDir, memoryInstallRecord)); err != nil {
+		return fmt.Errorf("replace work map install record: %w", err)
+	}
+	return nil
 }
 
 // New installs pin their source checkout and branch next to the executable.
@@ -188,17 +230,27 @@ func memoryUpdateSource(appDir, legacySource string) (string, string, error) {
 		source = legacySource
 		if source == "" {
 			source, err = memorySourceDir()
+			if isLegacyWorkMapInstall(appDir) {
+				source, err = legacyWorkMapSourceDir()
+			}
 			if err != nil {
 				return "", "", err
 			}
 		}
 		branch = workMapBranch
+		if isLegacyWorkMapInstall(appDir) {
+			installedBranch, err := gitOutput(source, memoryUpdateGitTimeout, "symbolic-ref", "--short", "HEAD")
+			if err != nil || strings.TrimSpace(installedBranch) != workMapBranch {
+				return "", "", fmt.Errorf("cannot identify a legacy work map installation at %s", source)
+			}
+		}
 	} else {
 		if err != nil {
 			return "", "", err
 		}
 		edition, err := gitOutput(appDir, memoryUpdateGitTimeout, "config", "--file", memoryInstallRecord, "--get", "install.edition")
-		if err != nil || strings.TrimSpace(edition) != workMapEdition {
+		legacyWithoutEdition := isLegacyWorkMapInstall(appDir) && strings.TrimSpace(edition) == "" && gitConfigMissing(err)
+		if !legacyWithoutEdition && (err != nil || strings.TrimSpace(edition) != workMapEdition) {
 			return "", "", fmt.Errorf("expected a work-map installation in %s; rerun the work map installer", record)
 		}
 		source, err = gitOutput(appDir, memoryUpdateGitTimeout, "config", "--file", memoryInstallRecord, "--get", "install.sourceDir")
@@ -223,6 +275,14 @@ func memoryUpdateSource(appDir, legacySource string) (string, string, error) {
 		return "", "", fmt.Errorf("invalid installed branch %q", branch)
 	}
 	return source, branch, nil
+}
+
+func gitConfigMissing(err error) bool {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return exit.ExitCode() == 1
+	}
+	return false
 }
 
 func migrateMemoryOrigin(sourceDir string) error {
@@ -334,7 +394,11 @@ func writeMemoryWrapper(appDir, wrapperPath string) error {
 }
 
 func syncMemoryControl(sourceDir string) (string, error) {
-	src := filepath.Join(sourceDir, "scripts", "workmapctl.sh")
+	return syncWorkMapControl(sourceDir, "workmapctl")
+}
+
+func syncWorkMapControl(sourceDir, controlName string) (string, error) {
+	src := filepath.Join(sourceDir, "scripts", controlName+".sh")
 	info, err := vfs.Stat(src)
 	if err != nil {
 		return "", fmt.Errorf("copy workmapctl source %q: %w", src, err)
@@ -342,7 +406,7 @@ func syncMemoryControl(sourceDir string) (string, error) {
 	if info.IsDir() {
 		return "", fmt.Errorf("copy workmapctl source %q: not a file", src)
 	}
-	dst := filepath.Join(sourceDir, "bin", "workmapctl")
+	dst := filepath.Join(sourceDir, "bin", controlName)
 	if err := vfs.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return "", fmt.Errorf("create workmapctl dir %q: %w", filepath.Dir(dst), err)
 	}
@@ -383,25 +447,29 @@ func syncMemoryWrapperPreservingState(appDir, wrapperPath string) (string, error
 }
 
 func syncMemorySkillsPreservingState(sourceDir string) ([]string, []string, string) {
+	return syncWorkMapSkillsPreservingState(sourceDir, memoryManagedSkillsFile, memoryPrimarySkill)
+}
+
+func syncWorkMapSkillsPreservingState(sourceDir, manifest, primarySkill string) ([]string, []string, string) {
 	home, err := vfs.UserHomeDir()
 	if err != nil {
 		return nil, nil, fmt.Sprintf("resolve home dir: %v", err)
 	}
-	managedSkills, err := readManagedMemorySkills(sourceDir)
+	managedSkills, err := readWorkMapSkills(sourceDir, manifest, primarySkill)
 	if err != nil {
 		return nil, nil, err.Error()
 	}
 	root := filepath.Join(home, ".agents", "skills")
 	legacyPrimaryState, legacyStateErr := activeDisabledState(
-		filepath.Join(home, ".codex", "skills", memoryLegacyPrimarySkill),
-		filepath.Join(home, ".codex", "skills", ".disabled", memoryLegacyPrimarySkill),
+		filepath.Join(home, ".codex", "skills", primarySkill),
+		filepath.Join(home, ".codex", "skills", ".disabled", primarySkill),
 	)
 	var warnings []string
 	if legacyStateErr != nil {
 		warnings = append(warnings, legacyStateErr.Error())
 		legacyPrimaryState = "missing"
 	}
-	synced, rootWarnings := syncMemorySkillRootPreservingState(sourceDir, root, managedSkills, legacyPrimaryState)
+	synced, rootWarnings := syncWorkMapSkillRootPreservingState(sourceDir, root, managedSkills, primarySkill, legacyPrimaryState)
 	warnings = append(warnings, rootWarnings...)
 	archived, archiveWarnings := archiveCodexMemorySkillDuplicates(home, managedSkills)
 	warnings = append(warnings, archiveWarnings...)
@@ -469,7 +537,11 @@ func nextMemorySkillArchivePath(archiveRoot, skill string) (string, error) {
 }
 
 func readManagedMemorySkills(sourceDir string) ([]string, error) {
-	path := filepath.Join(sourceDir, "skills", memoryManagedSkillsFile)
+	return readWorkMapSkills(sourceDir, memoryManagedSkillsFile, memoryPrimarySkill)
+}
+
+func readWorkMapSkills(sourceDir, manifest, primarySkill string) ([]string, error) {
+	path := filepath.Join(sourceDir, "skills", manifest)
 	data, err := vfs.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read managed Memory skills manifest %q: %w", path, err)
@@ -499,20 +571,20 @@ func readManagedMemorySkills(sourceDir string) ([]string, error) {
 	if len(managed) == 0 {
 		return nil, fmt.Errorf("managed Memory skills manifest %q is empty", path)
 	}
-	if _, ok := seen[memoryPrimarySkill]; !ok {
-		return nil, fmt.Errorf("managed Memory skills manifest %q must include %s", path, memoryPrimarySkill)
+	if _, ok := seen[primarySkill]; !ok {
+		return nil, fmt.Errorf("managed Memory skills manifest %q must include %s", path, primarySkill)
 	}
 	if len(managed) != 1 {
-		return nil, fmt.Errorf("work map installation must manage only the %s skill", memoryPrimarySkill)
+		return nil, fmt.Errorf("work map installation must manage only the %s skill", primarySkill)
 	}
 	return managed, nil
 }
 
-func syncMemorySkillRootPreservingState(sourceDir, root string, managedSkills []string, legacyPrimaryState string) ([]string, []string) {
+func syncWorkMapSkillRootPreservingState(sourceDir, root string, managedSkills []string, primarySkill, legacyPrimaryState string) ([]string, []string) {
 	var synced []string
 	var warnings []string
-	primaryActive := filepath.Join(root, memoryPrimarySkill)
-	primaryDisabled := filepath.Join(root, ".disabled", memoryPrimarySkill)
+	primaryActive := filepath.Join(root, primarySkill)
+	primaryDisabled := filepath.Join(root, ".disabled", primarySkill)
 	primaryState, err := activeDisabledState(primaryActive, primaryDisabled)
 	if err != nil {
 		warnings = append(warnings, err.Error())
@@ -520,8 +592,8 @@ func syncMemorySkillRootPreservingState(sourceDir, root string, managedSkills []
 	}
 	if primaryState == "missing" {
 		legacyAgentsState, err := activeDisabledState(
-			filepath.Join(root, memoryLegacyPrimarySkill),
-			filepath.Join(root, ".disabled", memoryLegacyPrimarySkill),
+			filepath.Join(root, primarySkill),
+			filepath.Join(root, ".disabled", primarySkill),
 		)
 		if err != nil {
 			warnings = append(warnings, err.Error())
