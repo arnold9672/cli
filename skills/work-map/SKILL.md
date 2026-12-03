@@ -1,11 +1,11 @@
 ---
-name: memory-get
+name: work-map
 description: "Read the user's work map to find their projects, responsibilities, workflows, and related source material."
 metadata:
   version: "0.4.0"
   requires:
-    bins: ["lark-memory-cli"]
-  cliHelp: "lark-memory-cli memory +get --help"
+    bins: ["lark-work-map-cli"]
+  cliHelp: "lark-work-map-cli memory +get --help"
 ---
 
 # Read the work map
@@ -13,8 +13,8 @@ metadata:
 Read the root when the user asks for the map or a project overview, or when the conversation lacks the project or source needed to answer. For example, “Where is the design doc for the CLI project I worked on?” can start here. “Summarize this design doc” with a link goes straight to the document. Use facts already in the conversation when they suffice.
 
 ```bash
-lark-memory-cli memory +get --memory-key work_map --as user
-lark-memory-cli memory +get --memory-key work_map --as user \
+lark-work-map-cli memory +get --memory-key work_map --as user
+lark-work-map-cli memory +get --memory-key work_map --as user \
   --sub-key projects/map-protocol --sub-key workflows/oncall
 ```
 

@@ -4,14 +4,14 @@
 
 ## 安装和授权
 
-首次安装和已有安装升级到工作地图的可复制 Agent 指令及手动步骤见 [README](./README.md)。已有安装先卸载，再安装工作地图版，同一脚本接受 `--uninstall` 执行一键卸载。文档也包含授权、安装后测试及与 `lark-cli` 兼容性验证的要求。发布仓库为 `arnold9672/cli`，分支为 `codex/work-map-only`。
+首次安装、工作地图独立入口升级、授权和后续更新的命令见 [README](./README.md)。发布仓库为 `arnold9672/cli`，分支为 `codex/work-map-only`。安装、更新和卸载管理工作地图自己的目录和 `work-map` Skill，Memory 通用版由 `lark-memory-cli` 及 `jhn_memory` 分支独立管理。
 
-安装后执行 `lark-memory-cli memory --help`，Memory 域应只列出 `+get`。重开 Codex 或其他 Agent 会话后，工作地图专用的 `memory-get` Skill 生效。可以询问“我手上有哪些项目”“这个项目我负责什么”，或显式使用 `$memory-get`。
+安装后执行 `lark-work-map-cli memory --help`，Memory 域应只列出 `+get`。重开 Codex 或其他 Agent 会话后，工作地图专用的 `work-map` Skill 生效。可以询问“我手上有哪些项目”“这个项目我负责什么”，或显式使用 `$work-map`。
 
 ## 从根图定位项目
 
 ```bash
-lark-memory-cli memory +get --memory-key work_map --as user
+lark-work-map-cli memory +get --memory-key work_map --as user
 ```
 
 省略 `--sub-key` 时，`data.payload` 是根图 Markdown。对项目盘点、任务归属和相关资料定位，先读根图，再用正文选取需要展开的项目或工作流。已有明确的飞书资料链接时，可直接用 `lark-cli` 读原文。
@@ -21,7 +21,7 @@ lark-memory-cli memory +get --memory-key work_map --as user
 把根图里的 `node_id` 原样传入。旧图以 `[P1]` 等编号标项目时，从根图自己的引用表取对应键。
 
 ```bash
-lark-memory-cli memory +get --memory-key work_map --as user \
+lark-work-map-cli memory +get --memory-key work_map --as user \
   --sub-key '<根图中的项目 node_id>' --sub-key '<根图中的工作流 node_id>'
 ```
 

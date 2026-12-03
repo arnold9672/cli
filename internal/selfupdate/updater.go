@@ -35,7 +35,7 @@ type InstallMethod int
 const (
 	InstallNpm InstallMethod = iota
 	InstallManual
-	InstallMemorySource
+	InstallWorkMapSource
 )
 
 const (
@@ -74,8 +74,8 @@ func (d DetectResult) ManualReason() string {
 	if d.Method == InstallNpm && !d.NpmAvailable {
 		return "installed via npm, but npm is not available in PATH"
 	}
-	if d.Method == InstallMemorySource {
-		return "installed as lark-memory-cli source build"
+	if d.Method == InstallWorkMapSource {
+		return "installed as lark-work-map-cli source build"
 	}
 	return "not installed via npm"
 }
@@ -101,7 +101,7 @@ func (r *NpmResult) CombinedOutput() string {
 type Updater struct {
 	DetectOverride           func() DetectResult
 	NpmInstallOverride       func(version string) *NpmResult
-	MemoryUpdateOverride     func(opts MemoryUpdateOptions) (*MemoryUpdateResult, error)
+	WorkMapUpdateOverride    func(opts WorkMapUpdateOptions) (*WorkMapUpdateResult, error)
 	SkillsIndexFetchOverride func() *NpmResult
 	SkillsCommandOverride    func(args ...string) *NpmResult
 	VerifyOverride           func(expectedVersion string) error
@@ -157,7 +157,7 @@ func (u *Updater) DetectInstallMethod() DetectResult {
 func detectMemorySourceInstall(resolved string) (DetectResult, bool) {
 	clean := filepath.Clean(resolved)
 	appDir := filepath.Dir(clean)
-	if filepath.Base(clean) != "lark-cli" || filepath.Base(appDir) != "lark-memory-cli" {
+	if filepath.Base(clean) != "lark-cli" || filepath.Base(appDir) != "lark-work-map-cli" {
 		return DetectResult{}, false
 	}
 	libexecDir := filepath.Dir(appDir)
@@ -170,23 +170,23 @@ func detectMemorySourceInstall(resolved string) (DetectResult, bool) {
 		sourceDir = ""
 	}
 	return DetectResult{
-		Method:       InstallMemorySource,
+		Method:       InstallWorkMapSource,
 		ResolvedPath: clean,
 		SourceDir:    sourceDir,
 		AppDir:       appDir,
-		WrapperPath:  filepath.Join(prefix, "bin", "lark-memory-cli"),
+		WrapperPath:  filepath.Join(prefix, "bin", "lark-work-map-cli"),
 	}, true
 }
 
 func memorySourceDir() (string, error) {
-	if dir := strings.TrimSpace(os.Getenv("LARK_CLI_MEMORY_DIR")); dir != "" {
+	if dir := strings.TrimSpace(os.Getenv("LARK_CLI_WORK_MAP_DIR")); dir != "" {
 		return dir, nil
 	}
 	home, err := vfs.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".lark-cli-memory"), nil
+	return filepath.Join(home, ".lark-cli-work-map"), nil
 }
 
 // RunNpmInstall executes npm install -g @larksuite/cli@<version>.

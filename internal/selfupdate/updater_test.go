@@ -85,22 +85,22 @@ func TestCleanupStaleFiles_NoPanic(t *testing.T) {
 func TestDetectInstallMethodMemorySource(t *testing.T) {
 	oldFS := vfs.DefaultFS
 	t.Cleanup(func() { vfs.DefaultFS = oldFS })
-	t.Setenv("LARK_CLI_MEMORY_DIR", "/home/me/src/lark-memory")
+	t.Setenv("LARK_CLI_WORK_MAP_DIR", "/home/me/src/lark-memory")
 
-	exe := "/home/me/.local/libexec/lark-memory-cli/lark-cli"
+	exe := "/home/me/.local/libexec/lark-work-map-cli/lark-cli"
 	vfs.DefaultFS = executableTestFS{exe: exe, resolved: exe}
 
 	got := New().DetectInstallMethod()
-	if got.Method != InstallMemorySource {
-		t.Fatalf("Method = %v, want InstallMemorySource", got.Method)
+	if got.Method != InstallWorkMapSource {
+		t.Fatalf("Method = %v, want InstallWorkMapSource", got.Method)
 	}
 	if got.SourceDir != "/home/me/src/lark-memory" {
 		t.Fatalf("SourceDir = %q", got.SourceDir)
 	}
-	if got.AppDir != "/home/me/.local/libexec/lark-memory-cli" {
+	if got.AppDir != "/home/me/.local/libexec/lark-work-map-cli" {
 		t.Fatalf("AppDir = %q", got.AppDir)
 	}
-	if got.WrapperPath != "/home/me/.local/bin/lark-memory-cli" {
+	if got.WrapperPath != "/home/me/.local/bin/lark-work-map-cli" {
 		t.Fatalf("WrapperPath = %q", got.WrapperPath)
 	}
 }
@@ -115,7 +115,7 @@ func TestSyncMemoryWrapperPreservingStateKeepsDisabledWrapper(t *testing.T) {
 		t.Fatalf("write app binary: %v", err)
 	}
 
-	wrapper := filepath.Join(dir, "bin", "lark-memory-cli")
+	wrapper := filepath.Join(dir, "bin", "lark-work-map-cli")
 	disabled := disabledSiblingPath(wrapper)
 	if err := os.MkdirAll(filepath.Dir(disabled), 0o755); err != nil {
 		t.Fatalf("mkdir disabled wrapper dir: %v", err)
@@ -150,17 +150,16 @@ func TestSyncMemorySkillsPreservesDisabledState(t *testing.T) {
 	for _, tc := range []struct {
 		name, root, skill string
 	}{
-		{"current selector", ".agents", "memory-get"},
-		{"legacy Agents selector", ".agents", "lark-memory"},
-		{"legacy Codex selector", ".codex", "lark-memory"},
+		{"current selector", ".agents", "work-map"},
+		{"Codex work map selector", ".codex", "work-map"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
 			t.Setenv("HOME", home)
 			sourceDir := t.TempDir()
-			writeTestSkill(t, sourceDir, "memory-get", "work-map-v2")
+			writeTestSkill(t, sourceDir, "work-map", "work-map-v2")
 			writeTestSkill(t, sourceDir, "lark-shared", "shared-v2")
-			writeManagedMemorySkillsManifest(t, sourceDir, "memory-get")
+			writeManagedMemorySkillsManifest(t, sourceDir, "work-map")
 			oldSkill := filepath.Join(home, tc.root, "skills", ".disabled", tc.skill)
 			if err := os.MkdirAll(oldSkill, 0o755); err != nil {
 				t.Fatal(err)
@@ -174,9 +173,9 @@ func TestSyncMemorySkillsPreservesDisabledState(t *testing.T) {
 				t.Fatalf("sync warning = %q, archived = %v", warning, archived)
 			}
 			root := filepath.Join(home, ".agents", "skills")
-			disabled := filepath.Join(root, ".disabled", "memory-get")
+			disabled := filepath.Join(root, ".disabled", "work-map")
 			assertFileContent(t, filepath.Join(disabled, "SKILL.md"), "work-map-v2")
-			if _, err := os.Stat(filepath.Join(root, "memory-get")); !os.IsNotExist(err) {
+			if _, err := os.Stat(filepath.Join(root, "work-map")); !os.IsNotExist(err) {
 				t.Fatalf("work map skill was re-enabled: %v", err)
 			}
 			if !containsString(synced, disabled) {
@@ -186,15 +185,15 @@ func TestSyncMemorySkillsPreservesDisabledState(t *testing.T) {
 	}
 }
 
-func TestSyncMemorySkillsArchivesRetiredSkills(t *testing.T) {
+func TestSyncWorkMapSkillsPreservesMemorySkills(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	sourceDir := t.TempDir()
-	writeTestSkill(t, sourceDir, "memory-get", "work-map-v2")
+	writeTestSkill(t, sourceDir, "work-map", "work-map-v2")
 	writeTestSkill(t, sourceDir, "lark-shared", "shared-v2")
-	writeManagedMemorySkillsManifest(t, sourceDir, "memory-get")
+	writeManagedMemorySkillsManifest(t, sourceDir, "work-map")
 	legacySkills := []string{
-		"lark-memory", "graph-search", "memory-list", "memory-graph-query", "memory-graph-range",
+		"lark-memory", "memory-get", "graph-search", "memory-list", "memory-graph-query", "memory-graph-range",
 		"memory-graph-one-hop", "memory-graph-search", "memory-writing-style",
 	}
 	for _, root := range []string{".agents", ".codex"} {
@@ -202,7 +201,7 @@ func TestSyncMemorySkillsArchivesRetiredSkills(t *testing.T) {
 			writeTestSkill(t, filepath.Join(home, root), skill, "retired-"+skill)
 		}
 	}
-	writeTestSkill(t, filepath.Join(home, ".codex"), "memory-get", "duplicate")
+	writeTestSkill(t, filepath.Join(home, ".codex"), "work-map", "duplicate")
 	writeTestSkill(t, filepath.Join(home, ".agents"), "unrelated-skill", "unrelated")
 
 	synced, archived, warning := syncMemorySkillsPreservingState(sourceDir)
@@ -211,73 +210,53 @@ func TestSyncMemorySkillsArchivesRetiredSkills(t *testing.T) {
 	}
 	agentsRoot := filepath.Join(home, ".agents", "skills")
 	codexRoot := filepath.Join(home, ".codex", "skills")
-	current := filepath.Join(agentsRoot, "memory-get")
+	current := filepath.Join(agentsRoot, "work-map")
 	assertFileContent(t, filepath.Join(current, "SKILL.md"), "work-map-v2")
 	if !containsString(synced, current) {
 		t.Fatalf("synced = %v, missing %q", synced, current)
 	}
 	assertFileContent(t, filepath.Join(agentsRoot, "unrelated-skill", "SKILL.md"), "unrelated")
-	for _, root := range []struct {
-		path, archive string
-		skills        []string
-	}{
-		{agentsRoot, "lark-memory-cli-retired", legacySkills},
-		{codexRoot, "lark-memory-cli-duplicates", append(legacySkills, "memory-get")},
-	} {
-		for _, skill := range root.skills {
-			if _, err := os.Stat(filepath.Join(root.path, skill)); !os.IsNotExist(err) {
-				t.Fatalf("retired or duplicate selector %q remains active: %v", skill, err)
-			}
-			target := filepath.Join(root.path, ".disabled", root.archive, skill)
-			if !containsString(archived, target) {
-				t.Fatalf("archived = %v, missing %q", archived, target)
-			}
-			want := "retired-" + skill
-			if skill == "memory-get" {
-				want = "duplicate"
-			}
-			assertFileContent(t, filepath.Join(target, "SKILL.md"), want)
+	for _, root := range []string{agentsRoot, codexRoot} {
+		for _, skill := range legacySkills {
+			assertFileContent(t, filepath.Join(root, skill, "SKILL.md"), "retired-"+skill)
 		}
 	}
+	target := filepath.Join(codexRoot, ".disabled", "lark-work-map-cli-duplicates", "work-map")
+	if len(archived) != 1 || archived[0] != target {
+		t.Fatalf("archived = %v, want only the work map duplicate", archived)
+	}
+	assertFileContent(t, filepath.Join(target, "SKILL.md"), "duplicate")
 }
 
 func TestReadManagedMemorySkillsRejectsInvalidManifest(t *testing.T) {
 	sourceDir := t.TempDir()
-	writeTestSkill(t, sourceDir, "memory-get", "memory")
-	writeManagedMemorySkillsManifest(t, sourceDir, "memory-get", "../escape")
+	writeTestSkill(t, sourceDir, "work-map", "memory")
+	writeManagedMemorySkillsManifest(t, sourceDir, "work-map", "../escape")
 
 	if _, err := readManagedMemorySkills(sourceDir); err == nil || !strings.Contains(err.Error(), "invalid managed Memory skill") {
 		t.Fatalf("readManagedMemorySkills() error = %v, want invalid managed skill", err)
 	}
 }
 
-func TestSyncMemorySkillsDiscoversNewManifestEntry(t *testing.T) {
+func TestSyncWorkMapSkillsRejectsOtherManagedSkills(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	sourceDir := t.TempDir()
-	writeTestSkill(t, sourceDir, "memory-get", "work map")
+	writeTestSkill(t, sourceDir, "work-map", "work map")
 	writeTestSkill(t, sourceDir, "future-memory-skill", "future")
 	writeTestSkill(t, sourceDir, "lark-shared", "shared")
-	writeManagedMemorySkillsManifest(t, sourceDir, "memory-get", "future-memory-skill")
+	writeManagedMemorySkillsManifest(t, sourceDir, "work-map", "future-memory-skill")
 
 	synced, archived, warning := syncMemorySkillsPreservingState(sourceDir)
-	if warning != "" || len(archived) != 0 {
+	if !strings.Contains(warning, "only the work-map skill") || len(archived) != 0 || len(synced) != 0 {
 		t.Fatalf("sync warning = %q, archived = %v", warning, archived)
-	}
-	future := filepath.Join(home, ".agents", "skills", "future-memory-skill")
-	assertFileContent(t, filepath.Join(future, "SKILL.md"), "future")
-	if !containsString(synced, future) {
-		t.Fatalf("synced = %v, missing dynamically managed skill %q", synced, future)
-	}
-	if _, err := os.Stat(filepath.Join(home, ".codex", "skills", "future-memory-skill")); !os.IsNotExist(err) {
-		t.Fatalf("future skill was duplicated into codex root: %v", err)
 	}
 }
 
 func TestArchiveCodexMemorySkillDuplicatesPreservesExistingArchive(t *testing.T) {
 	home := t.TempDir()
 	active := filepath.Join(home, ".codex", "skills", "memory-list")
-	existingArchive := filepath.Join(home, ".codex", "skills", ".disabled", "lark-memory-cli-duplicates", "memory-list")
+	existingArchive := filepath.Join(home, ".codex", "skills", ".disabled", "lark-work-map-cli-duplicates", "memory-list")
 	if err := os.MkdirAll(active, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -392,24 +371,24 @@ func TestSyncMemoryControlInstallsMemoryctlCopy(t *testing.T) {
 	if err := os.MkdirAll(scriptDir, 0o755); err != nil {
 		t.Fatalf("mkdir scripts dir: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(scriptDir, "memoryctl.sh"), []byte("#!/bin/sh\necho ok\n"), 0o644); err != nil {
-		t.Fatalf("write memoryctl source: %v", err)
+	if err := os.WriteFile(filepath.Join(scriptDir, "workmapctl.sh"), []byte("#!/bin/sh\necho ok\n"), 0o644); err != nil {
+		t.Fatalf("write workmapctl source: %v", err)
 	}
 
 	got, err := syncMemoryControl(sourceDir)
 	if err != nil {
 		t.Fatalf("syncMemoryControl() error: %v", err)
 	}
-	want := filepath.Join(sourceDir, "bin", "memoryctl")
+	want := filepath.Join(sourceDir, "bin", "workmapctl")
 	if got != want {
 		t.Fatalf("control path = %q, want %q", got, want)
 	}
 	info, err := os.Stat(want)
 	if err != nil {
-		t.Fatalf("stat installed memoryctl: %v", err)
+		t.Fatalf("stat installed workmapctl: %v", err)
 	}
 	if info.Mode().Perm() != 0o755 {
-		t.Fatalf("memoryctl mode = %v, want 0755", info.Mode().Perm())
+		t.Fatalf("workmapctl mode = %v, want 0755", info.Mode().Perm())
 	}
 	assertFileContent(t, want, "#!/bin/sh\necho ok\n")
 }

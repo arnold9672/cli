@@ -3,64 +3,54 @@
 # SPDX-License-Identifier: MIT
 set -euo pipefail
 
-if [[ "${BASH_SOURCE[0]}" == */bin/memoryctl ]]; then
+if [[ "${BASH_SOURCE[0]}" == */bin/workmapctl ]]; then
   installed_source="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 else
-  installed_source="$HOME/.lark-cli-memory"
+  installed_source="$HOME/.lark-cli-work-map"
 fi
-SOURCE_DIR="${LARK_CLI_MEMORY_DIR:-$installed_source}"
-PREFIX="${LARK_CLI_PREFIX:-}"
+SOURCE_DIR="${LARK_CLI_WORK_MAP_DIR:-$installed_source}"
+PREFIX="${LARK_CLI_WORK_MAP_PREFIX:-}"
 if [[ -z "$PREFIX" ]]; then
-  PREFIX="$(git -C "$SOURCE_DIR" config --local --get larkMemory.prefix 2>/dev/null)" || PREFIX="$HOME/.local"
+  PREFIX="$(git -C "$SOURCE_DIR" config --local --get larkWorkMap.prefix 2>/dev/null)" || PREFIX="$HOME/.local"
 fi
-APP_DIR="$PREFIX/libexec/lark-memory-cli"
+APP_DIR="$PREFIX/libexec/lark-work-map-cli"
 APP_BIN="$APP_DIR/lark-cli"
-WRAPPER="$PREFIX/bin/lark-memory-cli"
+WRAPPER="$PREFIX/bin/lark-work-map-cli"
 DISABLED_BIN_DIR="$PREFIX/bin/.disabled"
-DISABLED_WRAPPER="$DISABLED_BIN_DIR/lark-memory-cli"
-MANAGED_SKILLS_FILE="$SOURCE_DIR/skills/memory-managed-skills.txt"
+DISABLED_WRAPPER="$DISABLED_BIN_DIR/lark-work-map-cli"
+MANAGED_SKILLS_FILE="$SOURCE_DIR/skills/work-map-managed-skills.txt"
 MANAGED_SKILLS=()
-PRIMARY_SKILL="memory-get"
-LEGACY_PRIMARY_SKILL="lark-memory"
-RETIRED_MEMORY_SKILLS=(
-  "$LEGACY_PRIMARY_SKILL"
-  "graph-search"
-  "memory-list"
-  "memory-graph-query"
-  "memory-graph-range"
-  "memory-graph-one-hop"
-  "memory-graph-search"
-  "memory-writing-style"
-)
+PRIMARY_SKILL="work-map"
+LEGACY_PRIMARY_SKILL="work-map"
 SHARED_SKILL="lark-shared"
 SKILL_LABELS=("agents")
 SKILL_ROOTS=("$HOME/.agents/skills")
 SKILL_STATES=()
 CODEX_SKILL_ROOT="$HOME/.codex/skills"
-CODEX_DUPLICATE_ARCHIVE_ROOT="$CODEX_SKILL_ROOT/.disabled/lark-memory-cli-duplicates"
+CODEX_DUPLICATE_ARCHIVE_ROOT="$CODEX_SKILL_ROOT/.disabled/lark-work-map-cli-duplicates"
 CODEX_DUPLICATES=()
 ARCHIVED_CODEX_DUPLICATES=()
-AGENT_RETIRED_ARCHIVE_ROOT="$HOME/.agents/skills/.disabled/lark-memory-cli-retired"
+AGENT_RETIRED_ARCHIVE_ROOT="$HOME/.agents/skills/.disabled/lark-work-map-cli-retired"
 ACTIVE_RETIRED_AGENT_SKILLS=()
 ARCHIVED_RETIRED_AGENT_SKILLS=()
 
 usage() {
   cat <<'EOF'
 Usage:
-  memoryctl status [--json]
-  memoryctl enable [--json]
-  memoryctl refresh [--json]
-  memoryctl disable [--json] [--skills-only]
-  memoryctl uninstall [--json]
+  workmapctl status [--json]
+  workmapctl enable [--json]
+  workmapctl refresh [--json]
+  workmapctl disable [--json] [--skills-only]
+  workmapctl uninstall [--json]
 
 Environment:
-  LARK_CLI_MEMORY_DIR    source checkout, default: $HOME/.lark-cli-memory
-  LARK_CLI_PREFIX        install prefix, default: $HOME/.local
+  LARK_CLI_WORK_MAP_DIR    source checkout, default: $HOME/.lark-cli-work-map
+  LARK_CLI_WORK_MAP_PREFIX        install prefix, default: $HOME/.local
 EOF
 }
 
 fail() {
-  printf 'memoryctl: %s\n' "$*" >&2
+  printf 'workmapctl: %s\n' "$*" >&2
   exit 1
 }
 
@@ -87,6 +77,7 @@ load_managed_skills() {
     [[ "$existing" != "$PRIMARY_SKILL" ]] || found_primary=true
   done
   [[ "$found_primary" == true ]] || fail "managed skills manifest must include $PRIMARY_SKILL"
+  [[ ${#MANAGED_SKILLS[@]} -eq 1 ]] || fail "work map installation must manage only the work-map skill"
 }
 
 load_managed_skills
@@ -351,7 +342,7 @@ archive_codex_duplicate() {
 archive_codex_duplicates() {
   ARCHIVED_CODEX_DUPLICATES=()
   local skill
-  for skill in "${MANAGED_SKILLS[@]}" "${RETIRED_MEMORY_SKILLS[@]}"; do
+  for skill in "${MANAGED_SKILLS[@]}"; do
     archive_codex_duplicate "$skill"
   done
 }
@@ -359,31 +350,17 @@ archive_codex_duplicates() {
 collect_codex_duplicates() {
   CODEX_DUPLICATES=()
   local skill
-  for skill in "${MANAGED_SKILLS[@]}" "${RETIRED_MEMORY_SKILLS[@]}"; do
+  for skill in "${MANAGED_SKILLS[@]}"; do
     [[ ! -e "$CODEX_SKILL_ROOT/$skill" ]] || CODEX_DUPLICATES+=("$CODEX_SKILL_ROOT/$skill")
   done
 }
 
 archive_retired_agent_skills() {
   ARCHIVED_RETIRED_AGENT_SKILLS=()
-  local skill active target
-  for skill in "${RETIRED_MEMORY_SKILLS[@]}"; do
-    active="$HOME/.agents/skills/$skill"
-    [[ -e "$active" ]] || continue
-    target="$(next_skill_archive_path "$AGENT_RETIRED_ARCHIVE_ROOT" "$skill")"
-    mkdir -p "$(dirname "$target")"
-    mv "$active" "$target"
-    ARCHIVED_RETIRED_AGENT_SKILLS+=("$target")
-  done
 }
 
 collect_retired_agent_skills() {
   ACTIVE_RETIRED_AGENT_SKILLS=()
-  local skill active
-  for skill in "${RETIRED_MEMORY_SKILLS[@]}"; do
-    active="$HOME/.agents/skills/$skill"
-    [[ ! -e "$active" ]] || ACTIVE_RETIRED_AGENT_SKILLS+=("$active")
-  done
 }
 
 source_branch() {
@@ -399,7 +376,7 @@ source_commit() {
 }
 
 command_path() {
-  command -v lark-memory-cli 2>/dev/null || true
+  command -v lark-work-map-cli 2>/dev/null || true
 }
 
 overall_status() {
@@ -455,7 +432,7 @@ print_status_text() {
   collect_retired_agent_skills
   status="$(overall_status "$wrapper_state" "$app_exists" "${SKILL_STATES[@]}")"
 
-  printf 'lark-memory status: %s\n\n' "$status"
+  printf 'work-map status: %s\n\n' "$status"
   printf 'binary:\n'
   printf '  app:     %s  %s\n' "$APP_BIN" "$([[ "$app_exists" == true ]] && printf ok || printf missing)"
   printf '  wrapper: %s  %s\n' "$WRAPPER" "$wrapper_state"
@@ -473,7 +450,7 @@ print_status_text() {
   if [[ ${#CODEX_DUPLICATES[@]} -gt 0 ]]; then
     printf '\nduplicate Codex skills:\n'
     printf '  %s\n' "${CODEX_DUPLICATES[@]}"
-    printf '  run memoryctl refresh to archive these duplicate selector entries\n'
+    printf '  run workmapctl refresh to archive these duplicate selector entries\n'
   fi
   if [[ ${#ARCHIVED_CODEX_DUPLICATES[@]} -gt 0 ]]; then
     printf '\narchived duplicate Codex skills:\n'
@@ -482,7 +459,7 @@ print_status_text() {
   if [[ ${#ACTIVE_RETIRED_AGENT_SKILLS[@]} -gt 0 ]]; then
     printf '\nretired Agent selectors still active:\n'
     printf '  %s\n' "${ACTIVE_RETIRED_AGENT_SKILLS[@]}"
-    printf '  run memoryctl refresh to archive these retired selector entries\n'
+    printf '  run workmapctl refresh to archive these retired selector entries\n'
   fi
   if [[ ${#ARCHIVED_RETIRED_AGENT_SKILLS[@]} -gt 0 ]]; then
     printf '\narchived retired Agent selectors:\n'
@@ -631,6 +608,7 @@ case "$cmd" in
     # Only remove this installation's runtime. Leave source, credentials,
     # shared skills and archives from older installations available.
     if [[ -f "$APP_DIR/update-source" ]]; then
+      [[ "$(git config --file "$APP_DIR/update-source" --get install.edition)" == "work-map" ]] || fail "installation record belongs to a different CLI"
       owner="$(git config --file "$APP_DIR/update-source" --get install.sourceDir)"
       [[ "$owner" == "$(cd "$SOURCE_DIR" && pwd)" ]] || fail "this binary belongs to a different checkout: $owner"
     fi
@@ -641,7 +619,7 @@ case "$cmd" in
       done
     done
     rmdir "$APP_DIR" 2>/dev/null || true
-    rm -f -- "$SOURCE_DIR/bin/memoryctl"
+    rm -f -- "$SOURCE_DIR/bin/workmapctl"
     if [[ "$JSON_OUTPUT" == true ]]; then
       printf '%s\n' '{"ok":true,"status":"uninstalled"}'
     else

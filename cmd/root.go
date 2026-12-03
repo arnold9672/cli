@@ -108,6 +108,8 @@ func Execute() int {
 		WithIO(os.Stdin, os.Stdout, os.Stderr),
 		HideProfile(isSingleAppMode()),
 	)
+	rootCmd.Use = "lark-work-map-cli"
+	rootCmd.Long = strings.Replace(rootLong, "lark-cli — Lark/Feishu CLI tool.", "lark-work-map-cli — Work map CLI.", 1)
 
 	// --- Notices (non-blocking) ---
 	if !isCompletionCommand(os.Args) {

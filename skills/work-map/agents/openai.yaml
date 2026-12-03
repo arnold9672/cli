@@ -1,7 +1,7 @@
 interface:
-  display_name: "Work Map"
+  display_name: "work-map"
   short_description: "Find projects and responsibilities in your work map"
-  default_prompt: "Use $memory-get to read my work map and show which projects I own."
+  default_prompt: "Use $work-map to read my work map and show which projects I own."
 
 policy:
   allow_implicit_invocation: true

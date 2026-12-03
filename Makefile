@@ -51,9 +51,10 @@ script-test:
 	bash scripts/resolve-changed-from.test.sh
 	bash scripts/ci-workflow.test.sh
 	bash scripts/semantic-review-workflow.test.sh
-	bash scripts/memoryctl.test.sh
+	bash scripts/workmapctl.test.sh
 	bash scripts/install-work-map.test.sh
-	bash scripts/memory-upgrade.test.sh
+	bash scripts/work-map-update.test.sh
+	bash scripts/work-map-upgrade.test.sh
 	$(NODE) --test scripts/semantic-review-verify-artifact.test.js scripts/pr-quality-summary.test.js scripts/semantic-review-publish.test.js scripts/ci-quality-summary-publish.test.js
 
 # ./extension/... keeps the public plugin SDK in the default test matrix.

@@ -3,10 +3,10 @@
 # SPDX-License-Identifier: MIT
 set -euo pipefail
 
-SOURCE_DIR="${LARK_CLI_MEMORY_DIR:-$HOME/.lark-cli-memory}"
-PREFIX="${LARK_CLI_PREFIX:-$HOME/.local}"
-MEMORY_CLI="${LARK_CLI_MEMORY_UPDATE_BIN:-$PREFIX/bin/lark-memory-cli}"
-CONTROL="$SOURCE_DIR/bin/memoryctl"
+SOURCE_DIR="${LARK_CLI_WORK_MAP_DIR:-$HOME/.lark-cli-work-map}"
+PREFIX="${LARK_CLI_WORK_MAP_PREFIX:-$HOME/.local}"
+MEMORY_CLI="${LARK_CLI_WORK_MAP_UPDATE_BIN:-$PREFIX/bin/lark-work-map-cli}"
+CONTROL="$SOURCE_DIR/bin/workmapctl"
 MIN_GO_MAJOR=1
 MIN_GO_MINOR=23
 
@@ -24,7 +24,7 @@ go_supported() {
 find_go() {
   local candidates=()
   [[ -z "${GO_BIN:-}" ]] || candidates+=("$GO_BIN")
-  if [[ "${LARK_CLI_MEMORY_GO_CANDIDATES_ONLY:-0}" != "1" ]]; then
+  if [[ "${LARK_CLI_WORK_MAP_GO_CANDIDATES_ONLY:-0}" != "1" ]]; then
     candidates+=(
       /opt/homebrew/opt/go/libexec/bin/go
       /usr/local/opt/go/libexec/bin/go
@@ -47,7 +47,7 @@ find_go() {
       return 0
     fi
   done
-  printf 'memory-upgrade: no usable Go %d.%d+ toolchain found; set GO_BIN to an absolute Go binary path\n' \
+  printf 'work-map-upgrade: no usable Go %d.%d+ toolchain found; set GO_BIN to an absolute Go binary path\n' \
     "$MIN_GO_MAJOR" "$MIN_GO_MINOR" >&2
   return 1
 }
@@ -58,17 +58,17 @@ if [[ "${1:-}" == "--print-go" ]]; then
 fi
 
 [[ -x "$MEMORY_CLI" ]] || {
-  printf 'memory-upgrade: lark-memory-cli not found or not executable: %s\n' "$MEMORY_CLI" >&2
+  printf 'work-map-upgrade: lark-work-map-cli not found or not executable: %s\n' "$MEMORY_CLI" >&2
   exit 1
 }
 
 go_bin="$(find_go)"
-printf 'memory-upgrade: using %s\n' "$go_bin" >&2
+printf 'work-map-upgrade: using %s\n' "$go_bin" >&2
 GO_BIN="$go_bin" "$MEMORY_CLI" --update
 
 [[ -x "$CONTROL" ]] || {
-  printf 'memory-upgrade: updated memoryctl not found or not executable: %s\n' "$CONTROL" >&2
+  printf 'work-map-upgrade: updated workmapctl not found or not executable: %s\n' "$CONTROL" >&2
   exit 1
 }
-LARK_CLI_MEMORY_DIR="$SOURCE_DIR" LARK_CLI_PREFIX="$PREFIX" "$CONTROL" refresh
-printf 'memory-upgrade: complete; restart Codex/Agent sessions to reload skills\n' >&2
+LARK_CLI_WORK_MAP_DIR="$SOURCE_DIR" LARK_CLI_WORK_MAP_PREFIX="$PREFIX" "$CONTROL" refresh
+printf 'work-map-upgrade: complete; restart Codex/Agent sessions to reload skills\n' >&2

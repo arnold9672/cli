@@ -1,108 +1,82 @@
-# lark-memory-cli · 工作地图专用版
+# lark-work-map-cli · 工作地图
 
-`lark-memory-cli` 通过 `memory +get --memory-key work_map` 读取当前用户的工作地图。根图列出项目与工作流，子图提供详细进展、职责和资料引用。
+`lark-work-map-cli` 读取当前用户的工作地图，根图列出项目与工作流，子图提供职责、进展和资料引用。
 
-```bash
-# 读根图
-lark-memory-cli memory +get --memory-key work_map --as user
+| 工具 | 发布分支 | 更新命令 |
+|---|---|---|
+| Memory、List、Graph 通用版 `lark-memory-cli` | `jhn_memory` | `lark-memory-cli --update` |
+| 工作地图专用版 `lark-work-map-cli` | `codex/work-map-only` | `lark-work-map-cli --update` |
 
-# 将占位符替换为根图里的 node_id
-lark-memory-cli memory +get --memory-key work_map --as user --sub-key '<根图中的 node_id>'
-```
-
-根图和子图使用服务端默认变体，默认走 PPE 泳道 `ppe_memory_build_283`。可通过 `LARKSUITE_CLI_MEMORY_TT_ENV` 覆盖泳道。完整的调用和返回约定见 [工作地图使用指南](./MEMORY_SHORTCUTS.md)。
+两个入口分别使用自己的源码目录、程序和 Skill。工作地图默认源码目录为 `~/.lark-cli-work-map`，程序位于 `~/.local/libexec/lark-work-map-cli`，Skill 名为 `work-map`。飞书登录配置按需复用。
 
 ## 首次安装
 
-可以把下面这句话直接发给 Codex 或其他 Agent：
+把下面这句话发给 Codex 或其他 Agent：
 
-> 请参考这份文档，帮我首次安装工作地图版 `lark-memory-cli`，完成必要授权后测试根图和子图读取，并验证与 `lark-cli` 的命令入口、登录配置和 Skill 是否兼容。[安装文档](https://github.com/arnold9672/cli/blob/codex/work-map-only/README.md)
+> 请参考这份文档，帮我安装工作地图专用 CLI lark-work-map-cli，完成必要授权后测试根图和子图读取，并验证 lark-memory-cli 与 lark-cli 的命令和 Skills 可正常使用。[安装文档](https://github.com/arnold9672/cli/blob/codex/work-map-only/README.md)
 
-手动安装需要 Git、curl、Bash 和 Go 1.23+。发布仓库为 `arnold9672/cli`，分支为 `codex/work-map-only`：
+手动安装需要 Git、curl、Bash 和 Go 1.23+：
 
 ```bash
 bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/arnold9672/cli/codex/work-map-only/scripts/install-work-map.sh | bash'
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-首次使用飞书 CLI 时，先配置应用，再授权工作地图所需的 `memory:hub`。已有应用配置时可以直接登录，已有有效授权时可以直接读取：
+已有正常 Memory 安装时也执行上述命令。安装器管理工作地图自己的目录和 `work-map` Skill。重开 Agent 会话后，可以使用 `$work-map` 或询问“我手上有哪些项目”。
+
+## 已有工作地图安装，升级到独立命令
+
+> 请参考这份文档，检查本机的安装来源，将工作地图升级为独立的 lark-work-map-cli，测试根图和子图，并确认正常 Memory 版仍使用 lark-memory-cli、从 jhn_memory 更新。[安装文档](https://github.com/arnold9672/cli/blob/codex/work-map-only/README.md)
+
+已安装 `lark-work-map-cli` 时可直接更新。早期工作地图曾占用 `lark-memory-cli` 入口和 `~/.lark-cli-memory` 源码目录，该安装需先确认旧程序目录中 `update-source` 记录的分支为 `codex/work-map-only`，再用旧源码目录中的 `bin/memoryctl uninstall` 移除早期工作地图程序和受管 Skill，随后执行上面的独立安装命令。需要继续使用 Memory 版时，按 [`jhn_memory` 分支的安装文档](https://github.com/arnold9672/cli/tree/jhn_memory)恢复。正常 Memory 版通过其原有安装和升级流程管理。
+
+## 登录和读取
+
+已有有效飞书配置时可以直接授权或读取。首次配置执行：
 
 ```bash
-lark-memory-cli config init
-lark-memory-cli auth login --scope "memory:hub"
+lark-work-map-cli config init
+lark-work-map-cli auth login --scope "memory:hub"
 ```
 
-## 已有安装，升级到工作地图
+```bash
+lark-work-map-cli memory --help
+lark-work-map-cli memory +get --memory-key work_map --as user
+lark-work-map-cli memory +get --memory-key work_map --sub-key '<根图中的 node_id>' --as user
+```
 
-可以把下面这句话直接发给 Codex 或其他 Agent：
+根图和子图由服务端选择默认变体，默认泳道为 `ppe_memory_build_283`。可用非空 `LARKSUITE_CLI_MEMORY_TT_ENV` 覆盖泳道。完整返回和引用规则见 [使用指南](./MEMORY_SHORTCUTS.md)。
 
-> 请参考这份文档，先卸载本机已有的 `lark-memory-cli`，保留飞书登录配置，再安装工作地图版，完成后测试根图和子图读取，并验证与 `lark-cli` 的命令入口、登录配置和 Skill 是否兼容。[安装文档](https://github.com/arnold9672/cli/blob/codex/work-map-only/README.md)
+## 更新
 
-手动操作时先卸载，再重新安装。卸载在同一个脚本后加 `--uninstall`，脚本会定位默认安装或读取安装记录，并下载新版卸载器。已有通用版也可以这样卸载，只需要 Git、curl 和 Bash：
+```bash
+lark-work-map-cli update --check --json
+lark-work-map-cli --update
+```
+
+更新器读取工作地图自己的安装记录，校验 `edition=work-map` 和发布分支。缺少记录时使用工作地图发布分支。每次只更新工作地图程序和 `work-map` Skill。
+
+## 卸载和停用
+
+一键卸载工作地图：
 
 ```bash
 bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/arnold9672/cli/codex/work-map-only/scripts/install-work-map.sh | bash -s -- --uninstall'
 ```
 
-卸载会删除命令入口、二进制、受管 Skill 和控制脚本。源码目录、共享 Skill、旧 Skill 归档和飞书登录配置会保留。接着重新安装：
+卸载只移除工作地图的入口、二进制、受管 Skill 和控制脚本，保留源码和飞书登录配置。自定义目录使用 `LARK_CLI_WORK_MAP_DIR`，自定义前缀使用 `LARK_CLI_WORK_MAP_PREFIX`。正常 Memory 的 `LARK_CLI_MEMORY_DIR` 独立管理其安装。
 
 ```bash
-bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/arnold9672/cli/codex/work-map-only/scripts/install-work-map.sh | bash'
-export PATH="$HOME/.local/bin:$PATH"
+"$HOME/.lark-cli-work-map/bin/workmapctl" status --json
+"$HOME/.lark-cli-work-map/bin/workmapctl" disable
+"$HOME/.lark-cli-work-map/bin/workmapctl" enable
 ```
 
-安装器复用源码目录并切换到工作地图分支，安装工作地图专用的 `memory-get` Skill，归档旧版遗留入口。已有有效登录态会继续复用，需要重新授权时执行 `lark-memory-cli auth login --scope "memory:hub"`。
-
-默认源码目录为 `~/.lark-cli-memory`，安装前缀为 `~/.local`。新版安装记录中的自定义源码目录会自动识别。自定义安装前缀的用户可通过 `LARK_CLI_PREFIX` 指定前缀，缺少安装记录的自定义源码目录可通过 `LARK_CLI_MEMORY_DIR` 指定。
-
-## 验证和使用
-
-```bash
-# Memory 域只显示工作地图读取命令 +get
-lark-memory-cli memory --help
-
-# 读取根图
-lark-memory-cli memory +get --memory-key work_map --as user
-
-# 将占位符替换为刚读取的根图中的 node_id
-lark-memory-cli memory +get --memory-key work_map \
-  --sub-key '<根图中的 node_id>' --as user
-
-# 检查请求体和默认 PPE 泳道
-lark-memory-cli memory +get --memory-key work_map --as user --dry-run
-```
-
-安装完成后重开 Codex 或其他 Agent 会话，加载工作地图的 `memory-get` Skill。可直接询问“我手上有哪些项目”“这个项目我负责什么”，或显式使用 `$memory-get`。
-
-## 工作地图版本后续更新
-
-```bash
-lark-memory-cli update --check --json
-lark-memory-cli --update
-```
-
-两条命令都使用安装时记录的源码目录和分支，从该目录的 `origin` 获取更新。缺少安装记录时使用其源码当前分支。已有通用版升级到工作地图时，按前面的卸载重装流程操作。
-
-如果以后从另一个发布分支安装，在安装时设置 `LARK_CLI_MEMORY_BRANCH`。新仓库可指定 `LARK_CLI_MEMORY_REPO` 和独立的 `LARK_CLI_MEMORY_DIR`。同一个默认安装位置代表一个版本；并行发行的产品需要各自的命令入口和 Skill 名。
-
-## 停用和卸载
-
-```bash
-# 暂时停用，之后用 enable 恢复
-"$HOME/.lark-cli-memory/bin/memoryctl" disable
-
-# 卸载工作地图命令、二进制、受管 Skill 和控制脚本
-"$HOME/.lark-cli-memory/bin/memoryctl" uninstall
-```
-
-以上路径按默认源码目录给出。卸载会保留源码、共享 Skill、旧版 Skill 的归档和飞书登录配置。新开 Agent 会话即可刷新 Skill 列表。
-
-## 从当前分支构建
-
-源码开发时可以在当前分支直接构建和验证：
+## 本地构建和验证
 
 ```bash
 make build
-./lark-cli memory --help
 ./lark-cli memory +get --memory-key work_map --as user --dry-run
 ```
+
+验证时记录两条命令的版本与安装路径，分别执行更新并确认仍从各自分支更新，再验证工作地图的安装、刷新、卸载全过程中，Memory 的程序和 Skills 保持可用。

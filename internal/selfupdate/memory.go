@@ -20,14 +20,16 @@ import (
 
 const (
 	memoryInstallRecord = "update-source"
+	workMapEdition      = "work-map"
+	workMapBranch       = "codex/work-map-only"
 
 	memoryUpdateGitTimeout   = 2 * time.Minute
 	memoryUpdateBuildTimeout = 10 * time.Minute
 	memoryModulePath         = "code.byted.org/lark_search/larksuite-cli"
 	memoryDefaultRepoURL     = "https://github.com/arnold9672/cli.git"
-	memoryManagedSkillsFile  = "memory-managed-skills.txt"
-	memoryPrimarySkill       = "memory-get"
-	memoryLegacyPrimarySkill = "lark-memory"
+	memoryManagedSkillsFile  = "work-map-managed-skills.txt"
+	memoryPrimarySkill       = "work-map"
+	memoryLegacyPrimarySkill = "work-map"
 	memoryMinimumGoMajor     = 1
 	memoryMinimumGoMinor     = 23
 )
@@ -36,14 +38,10 @@ var (
 	memoryGoReadDir        = vfs.ReadDir
 	memoryGoVersionPattern = regexp.MustCompile(`\bgo(\d+)\.(\d+)`)
 	memorySkillNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
-	memoryRetiredSkills    = []string{
-		memoryLegacyPrimarySkill, "graph-search", "memory-list", "memory-graph-query",
-		"memory-graph-range", "memory-graph-one-hop", "memory-graph-search", "memory-writing-style",
-	}
 )
 
-// MemoryUpdateOptions describes a lark-memory-cli source-install update.
-type MemoryUpdateOptions struct {
+// WorkMapUpdateOptions describes a lark-work-map-cli source-install update.
+type WorkMapUpdateOptions struct {
 	SourceDir   string
 	AppDir      string
 	WrapperPath string
@@ -51,8 +49,8 @@ type MemoryUpdateOptions struct {
 	Force       bool
 }
 
-// MemoryUpdateResult is the observable result of a source-install update.
-type MemoryUpdateResult struct {
+// WorkMapUpdateResult is the observable result of a source-install update.
+type WorkMapUpdateResult struct {
 	Branch           string
 	SourceDir        string
 	BinaryPath       string
@@ -68,11 +66,11 @@ type MemoryUpdateResult struct {
 	SkillsWarning    string
 }
 
-// UpdateMemorySource updates a lark-memory-cli install created from the source
+// UpdateWorkMapSource updates a lark-work-map-cli install created from the source
 // checkout used by the README installer.
-func (u *Updater) UpdateMemorySource(opts MemoryUpdateOptions) (*MemoryUpdateResult, error) {
-	if u.MemoryUpdateOverride != nil {
-		return u.MemoryUpdateOverride(opts)
+func (u *Updater) UpdateWorkMapSource(opts WorkMapUpdateOptions) (*WorkMapUpdateResult, error) {
+	if u.WorkMapUpdateOverride != nil {
+		return u.WorkMapUpdateOverride(opts)
 	}
 	if opts.AppDir == "" {
 		return nil, fmt.Errorf("memory app dir is empty")
@@ -105,7 +103,7 @@ func (u *Updater) UpdateMemorySource(opts MemoryUpdateOptions) (*MemoryUpdateRes
 	}
 	previous = strings.TrimSpace(previous)
 
-	result := &MemoryUpdateResult{
+	result := &WorkMapUpdateResult{
 		Branch:           branch,
 		SourceDir:        opts.SourceDir,
 		BinaryPath:       filepath.Join(opts.AppDir, "lark-cli"),
@@ -143,6 +141,9 @@ func (u *Updater) UpdateMemorySource(opts MemoryUpdateOptions) (*MemoryUpdateRes
 	}
 	result.CurrentRevision = strings.TrimSpace(current)
 	result.Updated = opts.Force || result.CurrentRevision != result.PreviousRevision
+	if _, err := readManagedMemorySkills(opts.SourceDir); err != nil {
+		return nil, fmt.Errorf("work map update source is not a work-map release: %w", err)
+	}
 
 	version, err := gitOutput(opts.SourceDir, memoryUpdateGitTimeout, "describe", "--tags", "--always", "--dirty")
 	if err != nil {
@@ -191,13 +192,14 @@ func memoryUpdateSource(appDir, legacySource string) (string, string, error) {
 				return "", "", err
 			}
 		}
-		branch, err = gitOutput(source, memoryUpdateGitTimeout, "symbolic-ref", "--short", "HEAD")
-		if err != nil {
-			return "", "", fmt.Errorf("cannot determine installed branch; rerun the source installer: %w", err)
-		}
+		branch = workMapBranch
 	} else {
 		if err != nil {
 			return "", "", err
+		}
+		edition, err := gitOutput(appDir, memoryUpdateGitTimeout, "config", "--file", memoryInstallRecord, "--get", "install.edition")
+		if err != nil || strings.TrimSpace(edition) != workMapEdition {
+			return "", "", fmt.Errorf("expected a work-map installation in %s; rerun the work map installer", record)
 		}
 		source, err = gitOutput(appDir, memoryUpdateGitTimeout, "config", "--file", memoryInstallRecord, "--get", "install.sourceDir")
 		if err != nil {
@@ -213,6 +215,9 @@ func memoryUpdateSource(appDir, legacySource string) (string, string, error) {
 		}
 	}
 	branch = strings.TrimSpace(branch)
+	if branch != workMapBranch {
+		return "", "", fmt.Errorf("work map updates require branch %s, got %q", workMapBranch, branch)
+	}
 	valid, err := gitOutput(source, memoryUpdateGitTimeout, "check-ref-format", "--branch", branch)
 	if err != nil || branch == "" || strings.TrimSpace(valid) != branch {
 		return "", "", fmt.Errorf("invalid installed branch %q", branch)
@@ -329,30 +334,30 @@ func writeMemoryWrapper(appDir, wrapperPath string) error {
 }
 
 func syncMemoryControl(sourceDir string) (string, error) {
-	src := filepath.Join(sourceDir, "scripts", "memoryctl.sh")
+	src := filepath.Join(sourceDir, "scripts", "workmapctl.sh")
 	info, err := vfs.Stat(src)
 	if err != nil {
-		return "", fmt.Errorf("copy memoryctl source %q: %w", src, err)
+		return "", fmt.Errorf("copy workmapctl source %q: %w", src, err)
 	}
 	if info.IsDir() {
-		return "", fmt.Errorf("copy memoryctl source %q: not a file", src)
+		return "", fmt.Errorf("copy workmapctl source %q: not a file", src)
 	}
-	dst := filepath.Join(sourceDir, "bin", "memoryctl")
+	dst := filepath.Join(sourceDir, "bin", "workmapctl")
 	if err := vfs.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return "", fmt.Errorf("create memoryctl dir %q: %w", filepath.Dir(dst), err)
+		return "", fmt.Errorf("create workmapctl dir %q: %w", filepath.Dir(dst), err)
 	}
 	data, err := vfs.ReadFile(src)
 	if err != nil {
-		return "", fmt.Errorf("read memoryctl source %q: %w", src, err)
+		return "", fmt.Errorf("read workmapctl source %q: %w", src, err)
 	}
 	tmp := dst + fmt.Sprintf(".tmp.%d", os.Getpid())
 	_ = vfs.Remove(tmp)
 	if err := vfs.WriteFile(tmp, data, 0o755); err != nil {
-		return "", fmt.Errorf("write memoryctl %q: %w", tmp, err)
+		return "", fmt.Errorf("write workmapctl %q: %w", tmp, err)
 	}
 	if err := vfs.Rename(tmp, dst); err != nil {
 		_ = vfs.Remove(tmp)
-		return "", fmt.Errorf("replace memoryctl %q: %w", dst, err)
+		return "", fmt.Errorf("replace workmapctl %q: %w", dst, err)
 	}
 	return dst, nil
 }
@@ -398,24 +403,14 @@ func syncMemorySkillsPreservingState(sourceDir string) ([]string, []string, stri
 	}
 	synced, rootWarnings := syncMemorySkillRootPreservingState(sourceDir, root, managedSkills, legacyPrimaryState)
 	warnings = append(warnings, rootWarnings...)
-	archived, retiredWarnings := archiveRetiredAgentMemorySkills(home, memoryRetiredSkills)
-	warnings = append(warnings, retiredWarnings...)
-	duplicateSkills := append(append([]string(nil), managedSkills...), memoryRetiredSkills...)
-	codexArchived, archiveWarnings := archiveCodexMemorySkillDuplicates(home, duplicateSkills)
-	archived = append(archived, codexArchived...)
+	archived, archiveWarnings := archiveCodexMemorySkillDuplicates(home, managedSkills)
 	warnings = append(warnings, archiveWarnings...)
 	return synced, archived, strings.Join(warnings, "; ")
 }
 
 func archiveCodexMemorySkillDuplicates(home string, skills []string) ([]string, []string) {
 	root := filepath.Join(home, ".codex", "skills")
-	archiveRoot := filepath.Join(root, ".disabled", "lark-memory-cli-duplicates")
-	return archiveMemorySkillCopies(root, archiveRoot, skills)
-}
-
-func archiveRetiredAgentMemorySkills(home string, skills []string) ([]string, []string) {
-	root := filepath.Join(home, ".agents", "skills")
-	archiveRoot := filepath.Join(root, ".disabled", "lark-memory-cli-retired")
+	archiveRoot := filepath.Join(root, ".disabled", "lark-work-map-cli-duplicates")
 	return archiveMemorySkillCopies(root, archiveRoot, skills)
 }
 
@@ -506,6 +501,9 @@ func readManagedMemorySkills(sourceDir string) ([]string, error) {
 	}
 	if _, ok := seen[memoryPrimarySkill]; !ok {
 		return nil, fmt.Errorf("managed Memory skills manifest %q must include %s", path, memoryPrimarySkill)
+	}
+	if len(managed) != 1 {
+		return nil, fmt.Errorf("work map installation must manage only the %s skill", memoryPrimarySkill)
 	}
 	return managed, nil
 }

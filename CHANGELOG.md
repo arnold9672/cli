@@ -6,10 +6,11 @@ All notable changes to this project will be documented in this file.
 
 ### Removed
 
-- **work-map-only**: Ship the work map as the sole Memory command and Skill. Upgrades archive the retired Skill selectors.
+- **work-map-only**: Ship root and subgraph reads as the sole Memory command in the work map edition.
 
 ### Changed
 
+- **work-map**: Install as `lark-work-map-cli` with an independent source directory, release branch, update record, and `work-map` Skill. Preserve the normal `lark-memory-cli` installation and its Memory and Graph Skills.
 - **memory**: Let `memory-writing-style` handle arbitrary writing queries; keep strict template replication and new-document creation conditional on an explicit rewrite request.
 - **memory**: Add `memory +writing-style` and the `memory-writing-style` selector to read the PPE writing-style Memory through LF IDC and parse it into structured rules, source references, and AI usage guidance.
 - **skills**: Preserve an existing Knowledge QA answer as the Graph Search baseline, merge only useful node and edge evidence, and continue OneHop only when relevant evidence leaves the answer materially incomplete.

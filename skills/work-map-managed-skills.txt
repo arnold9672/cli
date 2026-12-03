@@ -1,0 +1,2 @@
+# Managed by lark-work-map-cli.
+work-map

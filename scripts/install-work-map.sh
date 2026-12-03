@@ -20,32 +20,40 @@ case "$action" in
     ;;
 esac
 
-repo="${LARK_CLI_MEMORY_REPO:-https://github.com/arnold9672/cli.git}"
-branch="${LARK_CLI_MEMORY_BRANCH:-codex/work-map-only}"
+repo="${LARK_CLI_WORK_MAP_REPO:-https://github.com/arnold9672/cli.git}"
+branch="codex/work-map-only"
 [[ "$(git check-ref-format --branch "$branch")" == "$branch" ]] || exit 1
-source_dir="${LARK_CLI_MEMORY_DIR:-$HOME/.lark-cli-memory}"
-prefix="${LARK_CLI_PREFIX:-$HOME/.local}"
-app_dir="$prefix/libexec/lark-memory-cli"
+source_dir="${LARK_CLI_WORK_MAP_DIR:-$HOME/.lark-cli-work-map}"
+prefix="${LARK_CLI_WORK_MAP_PREFIX:-$HOME/.local}"
+app_dir="$prefix/libexec/lark-work-map-cli"
 
 if [[ "$action" == "--uninstall" ]]; then
-  if [[ -z "${LARK_CLI_MEMORY_DIR:-}" && -f "$app_dir/update-source" ]]; then
+  if [[ -z "${LARK_CLI_WORK_MAP_DIR:-}" && -f "$app_dir/update-source" ]]; then
+    [[ "$(git config --file "$app_dir/update-source" --get install.edition)" == "work-map" ]] || {
+      printf 'Installation record does not belong to the work map CLI.\n' >&2
+      exit 1
+    }
     source_dir="$(git config --file "$app_dir/update-source" --get install.sourceDir)"
   fi
-  if [[ -z "${LARK_CLI_PREFIX:-}" ]]; then
-    prefix="$(git -C "$source_dir" config --local --get larkMemory.prefix 2>/dev/null)" || prefix="$HOME/.local"
+  if [[ -z "${LARK_CLI_WORK_MAP_PREFIX:-}" ]]; then
+    prefix="$(git -C "$source_dir" config --local --get larkWorkMap.prefix 2>/dev/null)" || prefix="$HOME/.local"
   fi
-  if [[ ! -f "$source_dir/skills/memory-managed-skills.txt" ]]; then
-    printf 'Cannot locate the installed CLI source at %s. Set LARK_CLI_MEMORY_DIR for a custom installation.\n' "$source_dir" >&2
+  if [[ ! -f "$source_dir/skills/work-map/SKILL.md" ]]; then
+    printf 'Cannot locate the installed CLI source at %s. Set LARK_CLI_WORK_MAP_DIR for a custom installation.\n' "$source_dir" >&2
     exit 1
   fi
   control="$(mktemp "${TMPDIR:-/tmp}/work-map-uninstall.XXXXXX")"
   trap 'rm -f "$control"' EXIT
-  curl -fsSL "https://raw.githubusercontent.com/arnold9672/cli/$branch/scripts/memoryctl.sh" -o "$control"
-  LARK_CLI_MEMORY_DIR="$source_dir" LARK_CLI_PREFIX="$prefix" bash "$control" uninstall
+  curl -fsSL "https://raw.githubusercontent.com/arnold9672/cli/$branch/scripts/workmapctl.sh" -o "$control"
+  LARK_CLI_WORK_MAP_DIR="$source_dir" LARK_CLI_WORK_MAP_PREFIX="$prefix" bash "$control" uninstall
   exit 0
 fi
 
 if [[ -d "$source_dir/.git" ]]; then
+  if [[ -f "$source_dir/skills/memory-managed-skills.txt" ]]; then
+    printf 'Source directory belongs to the Memory CLI. Choose a separate LARK_CLI_WORK_MAP_DIR.\n' >&2
+    exit 1
+  fi
   cd "$source_dir"
   origin_url="$(git config --get remote.origin.url)"
   case "${origin_url%.git}" in
@@ -53,7 +61,7 @@ if [[ -d "$source_dir/.git" ]]; then
       git ls-remote --exit-code --heads "$repo" "refs/heads/$branch" >/dev/null
       git remote set-url origin "$repo" ;;
   esac
-  if [[ -n "${LARK_CLI_MEMORY_REPO:-}" && "$(git config --get remote.origin.url)" != "$repo" ]]; then
+  if [[ -n "${LARK_CLI_WORK_MAP_REPO:-}" && "$(git config --get remote.origin.url)" != "$repo" ]]; then
     printf 'Checkout origin differs from the requested repository: %s\n' "$source_dir" >&2
     exit 1
   fi
@@ -70,7 +78,12 @@ else
 fi
 
 source_dir="$PWD"
-go_bin="$(bash scripts/memory-upgrade.sh --print-go)"
+managed="$(awk '!/^[[:space:]]*(#|$)/ { print $0 }' skills/work-map-managed-skills.txt)"
+[[ "$managed" == "work-map" && -f skills/work-map/SKILL.md ]] || {
+  printf 'Source checkout is not a work-map release.\n' >&2
+  exit 1
+}
+go_bin="$(bash scripts/work-map-upgrade.sh --print-go)"
 unset GOROOT
 export GOTOOLCHAIN=local
 mkdir -p "$app_dir" "$source_dir/bin"
@@ -79,6 +92,7 @@ record="$(mktemp "$app_dir/.update-source.XXXXXX")"
 trap 'rm -f "$tmp_bin" "$record"' EXIT
 git config --file "$record" install.sourceDir "$source_dir"
 git config --file "$record" install.branch "$branch"
+git config --file "$record" install.edition work-map
 module=code.byted.org/lark_search/larksuite-cli
 version="$(git describe --tags --always --dirty)"
 build_date="$(date +%Y-%m-%d)"
@@ -86,6 +100,6 @@ build_date="$(date +%Y-%m-%d)"
 chmod 755 "$tmp_bin"
 mv -f "$tmp_bin" "$app_dir/lark-cli"
 mv -f "$record" "$app_dir/update-source"
-git config --local larkMemory.prefix "$prefix"
-install -m 755 scripts/memoryctl.sh "$source_dir/bin/memoryctl"
-LARK_CLI_MEMORY_DIR="$source_dir" LARK_CLI_PREFIX="$prefix" "$source_dir/bin/memoryctl" enable
+git config --local larkWorkMap.prefix "$prefix"
+install -m 755 scripts/workmapctl.sh "$source_dir/bin/workmapctl"
+LARK_CLI_WORK_MAP_DIR="$source_dir" LARK_CLI_WORK_MAP_PREFIX="$prefix" "$source_dir/bin/workmapctl" enable

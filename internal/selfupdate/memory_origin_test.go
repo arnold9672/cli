@@ -64,7 +64,7 @@ func mustRunMemoryGit(t *testing.T, dir string, args ...string) string {
 
 func TestMemoryUpdateSourceUsesInstalledBranch(t *testing.T) {
 	source, app := t.TempDir(), t.TempDir()
-	mustRunMemoryGit(t, source, "init", "-b", "legacy")
+	mustRunMemoryGit(t, source, "init", "-b", "jhn_memory")
 	check := func(want string) {
 		t.Helper()
 		gotSource, branch, err := memoryUpdateSource(app, source)
@@ -72,12 +72,21 @@ func TestMemoryUpdateSourceUsesInstalledBranch(t *testing.T) {
 			t.Fatalf("memoryUpdateSource = %q, %q, %v; want %q, %q", gotSource, branch, err, source, want)
 		}
 	}
-	check("legacy")
+	check(workMapBranch)
 	mustRunMemoryGit(t, app, "config", "--file", memoryInstallRecord, "install.sourceDir", source)
-	for _, branch := range []string{"codex/work-map-only", "feat/another-capability"} {
-		mustRunMemoryGit(t, app, "config", "--file", memoryInstallRecord, "install.branch", branch)
-		check(branch)
+	mustRunMemoryGit(t, app, "config", "--file", memoryInstallRecord, "install.edition", workMapEdition)
+	mustRunMemoryGit(t, app, "config", "--file", memoryInstallRecord, "install.branch", workMapBranch)
+	check(workMapBranch)
+	mustRunMemoryGit(t, app, "config", "--file", memoryInstallRecord, "install.branch", "jhn_memory")
+	if _, _, err := memoryUpdateSource(app, source); err == nil {
+		t.Fatal("work map update accepted the Memory release branch")
 	}
+	mustRunMemoryGit(t, app, "config", "--file", memoryInstallRecord, "install.branch", workMapBranch)
+	mustRunMemoryGit(t, app, "config", "--file", memoryInstallRecord, "install.edition", "memory")
+	if _, _, err := memoryUpdateSource(app, source); err == nil {
+		t.Fatal("work map update accepted a Memory installation record")
+	}
+	mustRunMemoryGit(t, app, "config", "--file", memoryInstallRecord, "install.edition", workMapEdition)
 	mustRunMemoryGit(t, app, "config", "--file", memoryInstallRecord, "--unset", "install.branch")
 	if _, _, err := memoryUpdateSource(app, source); err == nil {
 		t.Fatal("incomplete install record silently selected another branch")

@@ -115,12 +115,12 @@ func NewCmdUpdate(f *cmdutil.Factory) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "update",
-		Short: "Update lark-cli/lark-memory-cli to the latest version",
-		Long: `Update lark-cli/lark-memory-cli to the latest version.
+		Short: "Update lark-cli/lark-work-map-cli to the latest version",
+		Long: `Update lark-cli/lark-work-map-cli to the latest version.
 
 Detects the installation method automatically:
   - npm install: runs npm install -g @larksuite/cli@<version>
-  - lark-memory-cli source install: pulls the installed release branch, rebuilds, and syncs the work map skill
+  - lark-work-map-cli source install: pulls the installed release branch, rebuilds, and syncs the work map skill
   - manual/other: shows GitHub Releases download URL
 
 Use --json for structured output (for AI agents and scripts).
@@ -148,11 +148,11 @@ func updateRun(opts *UpdateOptions) error {
 	}
 	output.PendingNotice = nil
 
-	// lark-memory-cli is installed from a source checkout and wrapper, not from
+	// lark-work-map-cli is installed from a source checkout and wrapper, not from
 	// @larksuite/cli on npm. Handle it before querying the npm-backed latest
 	// version registry; otherwise the fork would compare against upstream.
 	detect := updater.DetectInstallMethod()
-	if detect.Method == selfupdate.InstallMemorySource {
+	if detect.Method == selfupdate.InstallWorkMapSource {
 		return doMemorySourceUpdate(opts, io, cur, detect, updater)
 	}
 
@@ -191,7 +191,7 @@ func updateRun(opts *UpdateOptions) error {
 }
 
 func doMemorySourceUpdate(opts *UpdateOptions, io *cmdutil.IOStreams, cur string, detect selfupdate.DetectResult, updater *selfupdate.Updater) error {
-	result, err := updater.UpdateMemorySource(selfupdate.MemoryUpdateOptions{
+	result, err := updater.UpdateWorkMapSource(selfupdate.WorkMapUpdateOptions{
 		SourceDir:   detect.SourceDir,
 		AppDir:      detect.AppDir,
 		WrapperPath: detect.WrapperPath,
@@ -200,24 +200,24 @@ func doMemorySourceUpdate(opts *UpdateOptions, io *cmdutil.IOStreams, cur string
 	})
 	if err != nil {
 		return reportError(opts, io, "update_error",
-			errs.NewInternalError(errs.SubtypeUnknown, "failed to update lark-memory-cli source install: %s", err).WithCause(err))
+			errs.NewInternalError(errs.SubtypeUnknown, "failed to update lark-work-map-cli source install: %s", err).WithCause(err))
 	}
 
 	previousVersion := memorySourceVersionLabel(cur, result.PreviousRevision)
 	currentVersion := memorySourceVersionLabel(result.Version, result.CurrentRevision)
 	action := "updated"
-	message := fmt.Sprintf("lark-memory-cli updated from %s to %s", previousVersion, currentVersion)
+	message := fmt.Sprintf("lark-work-map-cli updated from %s to %s", previousVersion, currentVersion)
 	if opts.Check {
 		if result.Updated {
 			action = "update_available"
-			message = fmt.Sprintf("lark-memory-cli source branch %s has an update available", result.Branch)
+			message = fmt.Sprintf("lark-work-map-cli source branch %s has an update available", result.Branch)
 		} else {
 			action = "already_up_to_date"
-			message = fmt.Sprintf("lark-memory-cli source branch %s is already up to date", result.Branch)
+			message = fmt.Sprintf("lark-work-map-cli source branch %s is already up to date", result.Branch)
 		}
 	} else if !result.Updated {
 		action = "already_up_to_date"
-		message = fmt.Sprintf("lark-memory-cli source branch %s rebuilt at %s with no new commits", result.Branch, currentVersion)
+		message = fmt.Sprintf("lark-work-map-cli source branch %s rebuilt at %s with no new commits", result.Branch, currentVersion)
 	}
 
 	if opts.JSON {
@@ -228,7 +228,7 @@ func doMemorySourceUpdate(opts *UpdateOptions, io *cmdutil.IOStreams, cur string
 			"latest_version":    firstNonEmpty(result.Version, cur),
 			"action":            action,
 			"message":           message,
-			"install_method":    "memory_source",
+			"install_method":    "work_map_source",
 			"branch":            result.Branch,
 			"source_dir":        result.SourceDir,
 			"binary_path":       result.BinaryPath,
@@ -260,10 +260,10 @@ func doMemorySourceUpdate(opts *UpdateOptions, io *cmdutil.IOStreams, cur string
 
 	if opts.Check {
 		if result.Updated {
-			fmt.Fprintf(io.ErrOut, "Update available for lark-memory-cli branch %s: %s %s %s\n", result.Branch, shortRevision(result.PreviousRevision), symArrow(), shortRevision(result.RemoteRevision))
-			fmt.Fprintf(io.ErrOut, "\nRun `lark-memory-cli --update` to install.\n")
+			fmt.Fprintf(io.ErrOut, "Update available for lark-work-map-cli branch %s: %s %s %s\n", result.Branch, shortRevision(result.PreviousRevision), symArrow(), shortRevision(result.RemoteRevision))
+			fmt.Fprintf(io.ErrOut, "\nRun `lark-work-map-cli --update` to install.\n")
 		} else {
-			fmt.Fprintf(io.ErrOut, "%s lark-memory-cli branch %s is already up to date (%s)\n", symOK(), result.Branch, shortRevision(result.CurrentRevision))
+			fmt.Fprintf(io.ErrOut, "%s lark-work-map-cli branch %s is already up to date (%s)\n", symOK(), result.Branch, shortRevision(result.CurrentRevision))
 		}
 		return nil
 	}
@@ -309,7 +309,7 @@ func writeMemorySourceUpgradeNotes(io *cmdutil.IOStreams) {
 func memorySourceUpgradeNotes() []string {
 	return []string{
 		"Memory 命令仅保留工作地图根图和子图读取。",
-		"仅同步工作地图 Skill memory-get，并归档旧 Memory 入口。",
+		"独立更新 lark-work-map-cli 及 work-map Skill。",
 	}
 }
 

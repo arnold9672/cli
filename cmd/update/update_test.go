@@ -210,7 +210,7 @@ func TestUpdateManual_Human(t *testing.T) {
 	}
 }
 
-func TestUpdateMemorySource_JSON(t *testing.T) {
+func TestUpdateWorkMapSource_JSON(t *testing.T) {
 	f, stdout, _ := newTestFactory(t)
 	cmd := NewCmdUpdate(f)
 	cmd.SetArgs([]string{"--json"})
@@ -227,21 +227,21 @@ func TestUpdateMemorySource_JSON(t *testing.T) {
 		u := selfupdate.New()
 		u.DetectOverride = func() selfupdate.DetectResult {
 			return selfupdate.DetectResult{
-				Method:       selfupdate.InstallMemorySource,
-				ResolvedPath: "/home/me/.local/libexec/lark-memory-cli/lark-cli",
-				SourceDir:    "/home/me/.lark-cli-memory",
-				AppDir:       "/home/me/.local/libexec/lark-memory-cli",
-				WrapperPath:  "/home/me/.local/bin/lark-memory-cli",
+				Method:       selfupdate.InstallWorkMapSource,
+				ResolvedPath: "/home/me/.local/libexec/lark-work-map-cli/lark-cli",
+				SourceDir:    "/home/me/.lark-cli-work-map",
+				AppDir:       "/home/me/.local/libexec/lark-work-map-cli",
+				WrapperPath:  "/home/me/.local/bin/lark-work-map-cli",
 			}
 		}
-		u.MemoryUpdateOverride = func(opts selfupdate.MemoryUpdateOptions) (*selfupdate.MemoryUpdateResult, error) {
+		u.WorkMapUpdateOverride = func(opts selfupdate.WorkMapUpdateOptions) (*selfupdate.WorkMapUpdateResult, error) {
 			if opts.Check {
 				t.Fatal("did not expect check mode")
 			}
-			if opts.SourceDir != "/home/me/.lark-cli-memory" || opts.AppDir == "" || opts.WrapperPath == "" {
+			if opts.SourceDir != "/home/me/.lark-cli-work-map" || opts.AppDir == "" || opts.WrapperPath == "" {
 				t.Fatalf("unexpected memory update opts: %+v", opts)
 			}
-			return &selfupdate.MemoryUpdateResult{
+			return &selfupdate.WorkMapUpdateResult{
 				Branch:           "codex/work-map-only",
 				SourceDir:        opts.SourceDir,
 				BinaryPath:       opts.AppDir + "/lark-cli",
@@ -250,8 +250,8 @@ func TestUpdateMemorySource_JSON(t *testing.T) {
 				CurrentRevision:  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 				Version:          "v1.0.1",
 				Updated:          true,
-				SkillsSynced:     []string{"/home/me/.agents/skills/memory-get"},
-				SkillsArchived:   []string{"/home/me/.codex/skills/.disabled/lark-memory-cli-duplicates/lark-memory"},
+				SkillsSynced:     []string{"/home/me/.agents/skills/work-map"},
+				SkillsArchived:   []string{"/home/me/.codex/skills/.disabled/lark-work-map-cli-duplicates/lark-memory"},
 			}, nil
 		}
 		return u
@@ -262,8 +262,8 @@ func TestUpdateMemorySource_JSON(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	out := stdout.String()
-	if !strings.Contains(out, `"install_method": "memory_source"`) {
-		t.Errorf("expected memory_source install method, got: %s", out)
+	if !strings.Contains(out, `"install_method": "work_map_source"`) {
+		t.Errorf("expected work_map_source install method, got: %s", out)
 	}
 	if !strings.Contains(out, `"action": "updated"`) {
 		t.Errorf("expected updated action, got: %s", out)
@@ -276,7 +276,7 @@ func TestUpdateMemorySource_JSON(t *testing.T) {
 	}
 }
 
-func TestUpdateMemorySourceHumanShowsReadableVersion(t *testing.T) {
+func TestUpdateWorkMapSourceHumanShowsReadableVersion(t *testing.T) {
 	f, _, stderr := newTestFactory(t)
 	cmd := NewCmdUpdate(f)
 	cmd.SetArgs(nil)
@@ -293,26 +293,26 @@ func TestUpdateMemorySourceHumanShowsReadableVersion(t *testing.T) {
 		u := selfupdate.New()
 		u.DetectOverride = func() selfupdate.DetectResult {
 			return selfupdate.DetectResult{
-				Method:       selfupdate.InstallMemorySource,
-				ResolvedPath: "/home/me/.local/libexec/lark-memory-cli/lark-cli",
-				SourceDir:    "/home/me/.lark-cli-memory",
-				AppDir:       "/home/me/.local/libexec/lark-memory-cli",
-				WrapperPath:  "/home/me/.local/bin/lark-memory-cli",
+				Method:       selfupdate.InstallWorkMapSource,
+				ResolvedPath: "/home/me/.local/libexec/lark-work-map-cli/lark-cli",
+				SourceDir:    "/home/me/.lark-cli-work-map",
+				AppDir:       "/home/me/.local/libexec/lark-work-map-cli",
+				WrapperPath:  "/home/me/.local/bin/lark-work-map-cli",
 			}
 		}
-		u.MemoryUpdateOverride = func(opts selfupdate.MemoryUpdateOptions) (*selfupdate.MemoryUpdateResult, error) {
-			return &selfupdate.MemoryUpdateResult{
+		u.WorkMapUpdateOverride = func(opts selfupdate.WorkMapUpdateOptions) (*selfupdate.WorkMapUpdateResult, error) {
+			return &selfupdate.WorkMapUpdateResult{
 				Branch:           "codex/work-map-only",
 				SourceDir:        opts.SourceDir,
 				BinaryPath:       opts.AppDir + "/lark-cli",
 				WrapperPath:      opts.WrapperPath,
-				ControlPath:      opts.SourceDir + "/bin/memoryctl",
+				ControlPath:      opts.SourceDir + "/bin/workmapctl",
 				PreviousRevision: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 				CurrentRevision:  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 				Version:          "v1.0.2",
 				Updated:          true,
-				SkillsSynced:     []string{"/home/me/.agents/skills/memory-get"},
-				SkillsArchived:   []string{"/home/me/.codex/skills/.disabled/lark-memory-cli-duplicates/lark-memory"},
+				SkillsSynced:     []string{"/home/me/.agents/skills/work-map"},
+				SkillsArchived:   []string{"/home/me/.codex/skills/.disabled/lark-work-map-cli-duplicates/lark-memory"},
 			}, nil
 		}
 		return u
@@ -323,7 +323,7 @@ func TestUpdateMemorySourceHumanShowsReadableVersion(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	out := stderr.String()
-	if !strings.Contains(out, "lark-memory-cli updated from v1.0.1 to v1.0.2") {
+	if !strings.Contains(out, "lark-work-map-cli updated from v1.0.1 to v1.0.2") {
 		t.Errorf("expected readable update versions, got: %s", out)
 	}
 	if !strings.Contains(out, "Version: v1.0.2") {
@@ -332,7 +332,7 @@ func TestUpdateMemorySourceHumanShowsReadableVersion(t *testing.T) {
 	if !strings.Contains(out, "Revision: bbbbbbbbbbbb") {
 		t.Errorf("expected short revision line, got: %s", out)
 	}
-	if !strings.Contains(out, "Control: /home/me/.lark-cli-memory/bin/memoryctl") {
+	if !strings.Contains(out, "Control: /home/me/.lark-cli-work-map/bin/workmapctl") {
 		t.Errorf("expected Control line, got: %s", out)
 	}
 	if !strings.Contains(out, "archived 1 retired or duplicate skill directories") {
@@ -344,12 +344,12 @@ func TestUpdateMemorySourceHumanShowsReadableVersion(t *testing.T) {
 	if !strings.Contains(out, "Memory 命令仅保留工作地图根图和子图读取。") {
 		t.Errorf("expected memory variant upgrade note, got: %s", out)
 	}
-	if !strings.Contains(out, "仅同步工作地图 Skill memory-get") {
+	if !strings.Contains(out, "独立更新 lark-work-map-cli 及 work-map Skill") {
 		t.Errorf("expected work map skill migration note, got: %s", out)
 	}
 }
 
-func TestUpdateMemorySourceCheck_JSON(t *testing.T) {
+func TestUpdateWorkMapSourceCheck_JSON(t *testing.T) {
 	f, stdout, _ := newTestFactory(t)
 	cmd := NewCmdUpdate(f)
 	cmd.SetArgs([]string{"--check", "--json"})
@@ -366,17 +366,17 @@ func TestUpdateMemorySourceCheck_JSON(t *testing.T) {
 		u := selfupdate.New()
 		u.DetectOverride = func() selfupdate.DetectResult {
 			return selfupdate.DetectResult{
-				Method:      selfupdate.InstallMemorySource,
-				SourceDir:   "/home/me/.lark-cli-memory",
-				AppDir:      "/home/me/.local/libexec/lark-memory-cli",
-				WrapperPath: "/home/me/.local/bin/lark-memory-cli",
+				Method:      selfupdate.InstallWorkMapSource,
+				SourceDir:   "/home/me/.lark-cli-work-map",
+				AppDir:      "/home/me/.local/libexec/lark-work-map-cli",
+				WrapperPath: "/home/me/.local/bin/lark-work-map-cli",
 			}
 		}
-		u.MemoryUpdateOverride = func(opts selfupdate.MemoryUpdateOptions) (*selfupdate.MemoryUpdateResult, error) {
+		u.WorkMapUpdateOverride = func(opts selfupdate.WorkMapUpdateOptions) (*selfupdate.WorkMapUpdateResult, error) {
 			if !opts.Check {
 				t.Fatal("expected check mode")
 			}
-			return &selfupdate.MemoryUpdateResult{
+			return &selfupdate.WorkMapUpdateResult{
 				Branch:           "codex/work-map-only",
 				SourceDir:        opts.SourceDir,
 				BinaryPath:       opts.AppDir + "/lark-cli",

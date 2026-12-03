@@ -185,7 +185,7 @@ func buildInternal(ctx context.Context, inv cmdutil.InvocationContext, opts ...B
 	rootCmd.SetFlagErrorFunc(flagDidYouMean)
 
 	RegisterGlobalFlags(rootCmd.PersistentFlags(), &cfg.globals)
-	rootCmd.Flags().Bool("update", false, "update lark-memory-cli/lark-cli and synced skills")
+	rootCmd.Flags().Bool("update", false, "update lark-work-map-cli and its work-map skill")
 	rootCmd.PersistentPreRun = func(cmd *cobra.Command, args []string) {
 		cmd.SilenceUsage = true
 		f.CurrentCommand = cmd
