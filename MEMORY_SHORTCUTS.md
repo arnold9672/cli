@@ -4,7 +4,7 @@
 
 ## 安装和授权
 
-首次安装、工作地图独立入口升级、授权和后续更新的命令见 [README](./README.md)。发布仓库为 `arnold9672/cli`，分支为 `codex/work-map-only`。安装、更新和卸载管理工作地图自己的目录和 `work-map` Skill，Memory 通用版由 `lark-memory-cli` 及 `jhn_memory` 分支独立管理。
+首次安装、工作地图独立入口升级、授权和后续更新的命令见 [README](./README.md)。发布仓库为 `arnold9672/cli`，分支为 `codex/work-map-only`。安装、更新和卸载管理工作地图自己的目录和 `work-map` Skill。
 
 安装后执行 `lark-work-map-cli memory --help`，Memory 域应只列出 `+get`。重开 Codex 或其他 Agent 会话后，工作地图专用的 `work-map` Skill 生效。可以询问“我手上有哪些项目”“这个项目我负责什么”，或显式使用 `$work-map`。
 
