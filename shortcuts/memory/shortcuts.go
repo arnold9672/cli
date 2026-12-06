@@ -28,6 +28,7 @@ func Shortcuts() []common.Shortcut {
 		MemoryGraphSearch,
 		MemoryWritingStyle,
 		MemoryOneHop,
+		liveGraphScan, liveGraphDetail, liveGraphNeighbors,
 	}
 }
 

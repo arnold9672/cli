@@ -81,12 +81,19 @@ lark-memory-cli memory +get --memory-key <memory_key> --payload-mode metadata --
 | 获取并应用个人写作风格 | `lark-memory-cli memory +writing-style --as user --format json` |
 | 查询历史 Graph | `lark-memory-cli memory +graph-range --start-time-sec <start> --end-time-sec <end> --as user --format ndjson` |
 | 查询一跳关系 | `lark-memory-cli memory +graph-one-hop --root '<node_type>:<root_id>' --hop <1-10> --as user --format json` |
+| 实时 9 源图谱扫描 | `lark-memory-cli memory +live-scan --today --as user --format json` |
+| 实时节点/边详情 | `lark-memory-cli memory +live-detail --id '<node_id>' --body --as user --format json` |
+| 实时一跳邻居扩展 | `lark-memory-cli memory +live-neighbors --id '<node_id>' --today --as user --format json` |
 | 调试请求结构 | 在上述命令后追加 `--dry-run` |
 
 ## 权限与身份
 
 - 只使用 user 身份：`--as user`。
-- 当前必需 scope：`memory:hub`。
+- 基础 Memory/Graph 命令必需 scope：`memory:hub`。
+- 实时图谱命令（`+live-scan` / `+live-detail` / `+live-neighbors`）支持 9 个来源（`approval`、`base`、`calendar`、`doc`、`im`、`mail`、`meeting`、`sheets`、`task`）：
+  - `im` / `doc` / `meeting` 走内部通道，只需 `memory:hub`；
+  - 其余 6 源需要对应的最小只读 user scope；执行 `lark-memory-cli auth login --domain memory` 可一键拉齐全部 18 项权限。
+  - `+live-scan` 建议优先使用 `--today` 或短时间窗（1～7 天），按需传 `--sources` 收敛耗时与所需权限，并用 `--max-pages` 控制自动翻页上限；注意检查返回结果中的 `source_status.<source>.status`（`ok`/`failed`/`skipped`），单源失败时不得把结果当全量成功。
 - 如果报 scope 或登录问题，按 `lark-shared` 的用户授权恢复流程处理；不要切到 bot。
 
 ## 输出使用规则

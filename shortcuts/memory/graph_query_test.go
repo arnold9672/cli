@@ -31,10 +31,10 @@ import (
 
 func TestMemoryGraphRangeRegistered(t *testing.T) {
 	got := Shortcuts()
-	if len(got) != 7 {
-		t.Fatalf("len(Shortcuts()) = %d, want 7", len(got))
+	if len(got) != 10 {
+		t.Fatalf("len(Shortcuts()) = %d, want 10", len(got))
 	}
-	want := []string{"+list", "+get", "+graph-range", "+graph-one-hop", "+graph-search", "+writing-style", "+one-hop"}
+	want := []string{"+list", "+get", "+graph-range", "+graph-one-hop", "+graph-search", "+writing-style", "+one-hop", "+live-scan", "+live-detail", "+live-neighbors"}
 	for index := range want {
 		if got[index].Command != want[index] {
 			t.Fatalf("commands[%d] = %q, want %q", index, got[index].Command, want[index])
