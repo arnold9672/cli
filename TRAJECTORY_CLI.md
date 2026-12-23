@@ -55,7 +55,9 @@ trajectory-cli download --user colleague@example.com --sources im \
   --output ./export-colleague
 ```
 
-下载必须显式提供来源。省略 `--user` 时下载本人，指定时接受邮箱或当前应用下的 OpenID（`ou_...`）。服务端须同时校验操作人下载白名单、同租户和跨人授权。不得将目标身份用作登录身份。
+下载必须显式提供来源。省略 `--user` 时下载本人轨迹，无需加入白名单。`--user` 接受邮箱或当前应用下的 OpenID（`ou_...`）。
+
+下载他人轨迹仅支持 BOE 环境和管理员授权租户。服务端会校验操作人与目标用户是否在同一租户、操作人是否在下载白名单内并具备跨人授权。不得将目标身份用作登录身份。
 
 - 仅邮箱模式额外需要用户权限 `contact:user:search`。CLI 使用同一 profile 和用户身份，在相同 PRE 域名及 PPE 泳道调用 `POST /open-apis/contact/v3/users/search`，按邮箱或企业邮箱完整匹配，忽略大小写。每次下载只解析一次，所有窗口和续页复用该 OpenID。
 - 若查询结果不完整、无法确认同租户、未匹配或匹配了多个用户，CLI 会停止，不会退回本人。可改用当前 profile 取得的 OpenID。其他应用提供的 OpenID 可能触发 `99992361 open_id cross app`。

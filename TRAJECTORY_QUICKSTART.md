@@ -30,11 +30,12 @@ trajectory-cli query --start "$START" --end "$END" --sources im --page-size 20
 # 下载本人，输出到当前目录下的新目录
 trajectory-cli download --start "$START" --end "$END" --sources im,doc,vc --content --output ./my-export
 
-# 下载同租户同事的轨迹，替换示例邮箱，也可填当前应用的 OpenID
+# 下载同租户同事的轨迹（仅支持 BOE 环境和管理员授权租户）
+# 将示例邮箱替换为同事的邮箱或当前应用下的 OpenID
 trajectory-cli download --start "$START" --end "$END" --sources im --user colleague@example.com --output ./team-export
 ```
 
-下载需加入白名单，跨人另需授权。加 `--dry-run` 可离线预览参数，邮箱不会实际解析。
+下载本人轨迹无需加入白名单。下载他人轨迹时，操作人须在下载白名单内并获得跨人授权。加 `--dry-run` 可离线预览参数，邮箱不会实际解析。
 
 ## 3. 读取结果
 
