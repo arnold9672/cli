@@ -88,7 +88,7 @@ func command(out, stderr io.Writer, factory func(string) *cmdutil.Factory) *cobr
 		}}
 		f := c.Flags()
 		f.StringVar(&start, "start", "", "inclusive start, RFC3339 or milliseconds (required)")
-		f.StringVar(&end, "end", "", "exclusive end, RFC3339 or milliseconds (required, max 31 days)")
+		f.StringVar(&end, "end", "", "exclusive end, RFC3339 or milliseconds (required, sequential windows of up to 7 days)")
 		f.StringSliceVar(&r.Sources, "sources", nil, "comma-separated im,doc,vc (required for download)")
 		f.StringSliceVar(&r.Entities, "entity-types", nil, "comma-separated entity types")
 		f.StringSliceVar(&r.Actions, "actions", nil, "comma-separated actions")
@@ -111,8 +111,8 @@ func command(out, stderr io.Writer, factory func(string) *cmdutil.Factory) *cobr
 			if r.End, err = timestamp(end, "--end"); err != nil {
 				return err
 			}
-			if r.End <= r.Start || r.End-r.Start > 31*86400000 {
-				return invalid("--end", "time range must be positive and at most 31 days")
+			if r.End <= r.Start {
+				return invalid("--end", "end must be later than start")
 			}
 			if r.Size < 1 || r.Size > 100 {
 				return invalid("--page-size", "expected 1-100")
@@ -158,8 +158,16 @@ func command(out, stderr io.Writer, factory func(string) *cmdutil.Factory) *cobr
 					return invalid("--content-page-token", "use a nonempty token with --content and without --page-token")
 				}
 			}
+			first, err := firstWindow(r)
+			if err != nil {
+				return err
+			}
 			if dry {
-				return emit(out, map[string]any{"method": "POST", "url": baseURL + path, "headers": headers(), "body": r})
+				preview := map[string]any{"method": "POST", "url": baseURL + path, "headers": headers(), "body": first}
+				if r.End-r.Start > windowMS {
+					preview["window_count"] = 1 + (r.End-r.Start-1)/windowMS
+				}
+				return emit(out, preview)
 			}
 			call, err := newCaller(cmd.Context(), factory(profile))
 			if err != nil {
@@ -168,7 +176,7 @@ func command(out, stderr io.Writer, factory func(string) *cmdutil.Factory) *cobr
 			if mode == "download" {
 				return export(cmd.Context(), call, r, dir, out)
 			}
-			data, err := call(cmd.Context(), r)
+			data, err := queryPage(cmd.Context(), call, r, first)
 			if err != nil {
 				return err
 			}

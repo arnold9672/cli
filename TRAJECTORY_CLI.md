@@ -21,11 +21,19 @@ go build -mod=readonly -o ./bin/trajectory-cli ./cmd/trajectory-cli
   --page-size 20
 ```
 
-- 传 `--dry-run` 可查看请求，不读凭证、不访问网络、不创建文件。预览含显式输入的目标和分页参数，请勿转发含真实令牌的输出。
-- 起止时间也支持 13 位 Unix 毫秒。时间范围左闭右开，最多 31 天。每页 1 到 100 条，默认 20。可用 `--actions`、`--entity-types` 传逗号分隔的过滤条件。
+- 传 `--dry-run` 可查看请求，不读凭证、不访问网络、不创建文件。超过 7 天时，预览的 `body` 是本次首个请求，`window_count` 是原始时间范围的总窗口数。预览含显式输入的目标和分页参数，请勿转发含真实令牌的输出。
+- 起止时间也支持 13 位 Unix 毫秒。时间范围左闭右开。每次请求最多 7 天（168 小时），更长的范围由 CLI 从起点向后串行分窗，最后一段按实际剩余时长请求。总范围可以超过 31 天。每页 1 到 100 条，默认 20。可用 `--actions`、`--entity-types` 传逗号分隔的过滤条件。
 - 查询默认来源为 `im,doc,vc`，一次返回一页。读取 `data.items` 和 `data.log_id`。当 `data.has_more` 为真，下一次保留原参数，加 `--page-token` 传入 `data.page_token`，即使当前页为空也需继续。
 - 默认不请求正文。显式传 `--content` 后，若某条有 `content_page_token`，保留原筛选和正文开关，用 `--content-page-token` 续取该条，不带列表游标。
-- 查询只支持本人。
+- 查询只支持本人。一个窗口结束时，若本页还有余量，CLI 会继续从后续窗口取数。每页最多返回 `--page-size` 条，是否继续以 `has_more` 为准。跨窗口时 `log_id` 对应最后一次请求，`source_statuses` 按请求顺序追加。
+- 跨窗口续页请保留原始起止时间、筛选条件、每页条数和正文开关，原样传回 CLI 输出的列表或正文令牌。此前直接由服务端签发的超过 7 天的旧游标需从首屏重新查询。
+
+例如查询 15 天的轨迹，CLI 依次处理 7 天、7 天和 1 天。加上 `--dry-run` 可查看首个窗口和窗口数。
+
+```sh
+trajectory-cli query --sources im --start 2026-12-07T00:00:00+08:00 \
+  --end 2026-12-22T00:00:00+08:00 --page-size 20 --dry-run
+```
 
 ## 下载
 
@@ -39,10 +47,10 @@ go build -mod=readonly -o ./bin/trajectory-cli ./cmd/trajectory-cli
 
 下载必须显式提供来源。默认下载本人，`--user` 仅接受调用应用下的目标 OpenID。服务端须同时校验操作人下载白名单、同租户和跨人授权。不得将目标身份用作登录身份。
 
-指定当前工作目录下尚不存在的相对目录。目录权限为 0700，文件权限为 0600。命令自动翻页，按服务端顺序逐条写入 JSONL，不合并独立事件。开启 `--content` 后独立续取每条的正文。
+指定当前工作目录下尚不存在的相对目录。目录权限为 0700，文件权限为 0600。命令逐窗串行处理，每个窗口自动翻完所有页后再进入下一个窗口，所有窗口按顺序写入同一份 JSONL，不合并独立事件。开启 `--content` 后独立续取每条的正文。
 
 - 成功时读取 `items.jsonl` 和 `manifest.json`。清单内的 `pagination_finished` 只表示分页结束。未核实的覆盖范围为 `unknown`。
-- 发现缺口、无效游标或请求失败时命令非零退出。已写入的记录保存在 `items.partial.jsonl`。检查 stderr 的错误码、LogID 和清单，重试请换新目录。不要提交导出数据。
+- 发现缺口、无效游标或请求失败时命令非零退出。请求失败时停止后续窗口。已写入的记录保存在 `items.partial.jsonl`。检查 stderr 的错误码、LogID 和清单，重试请换新目录。不要提交导出数据。
 - 下载依赖服务端提供兼容的下载 RPC。浏览器的 DownloadTrajectoryWeb 校验网页 SSO，会话只对应本人。CLI 不会模拟网页身份或用查询结果冒充下载。
 
 ## 验证
@@ -53,3 +61,5 @@ go vet ./cmd/trajectory-cli ./tests/cli_e2e/trajectory
 ```
 
 真实请求需显式设置 `TRAJECTORY_LIVE_MODE=query` 或 `download`，同时指定 `TRAJECTORY_START` 和 `TRAJECTORY_END`，运行 `go test -count=1 ./tests/cli_e2e/trajectory -run TestLiveSelf`。只使用当前登录人的 IM 数据，下载文件随测试临时目录清理。
+
+要验证跨窗查询，设置 `TRAJECTORY_LIVE_MODE=windows` 和 RFC3339 格式的 `TRAJECTORY_START`，运行 `go test -count=1 ./tests/cli_e2e/trajectory -run TestLiveQueryWindows`。测试对比本人连续 8 天的会议离会事件和分别请求 7 天、1 天的结果，两个窗口都有数据且合计不超过 100 条时会校验跨窗翻页。

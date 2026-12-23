@@ -83,9 +83,13 @@ func gap(state string) bool {
 	return true
 }
 
-func (m *manifest) collect(ctx context.Context, call caller, r request, enc *json.Encoder) error {
+func (m *manifest) collect(ctx context.Context, call caller, full request, enc *json.Encoder) error {
+	r := window(full, full.Start)
 	seen := map[string]bool{}
 	for {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		p, err := call(ctx, r)
 		if err != nil {
 			return err
@@ -118,7 +122,12 @@ func (m *manifest) collect(ctx context.Context, call caller, r request, enc *jso
 			m.Count++
 		}
 		if !*p.More {
-			break
+			if r.End == full.End {
+				break
+			}
+			r = window(full, r.End)
+			clear(seen)
+			continue
 		}
 		seen[p.Token] = true
 		r.Page = p.Token
