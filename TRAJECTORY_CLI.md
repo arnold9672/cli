@@ -1,5 +1,7 @@
 # trajectory-cli 联调说明
 
+首次使用请看 [安装与使用速查](TRAJECTORY_QUICKSTART.md)。
+
 本地分支 `jhn_trajectory` 基于 `jhn_memory`。新命令独立构建，复用 lark-cli 的用户登录态，不需要安装或覆盖原有二进制。
 
 ```sh
