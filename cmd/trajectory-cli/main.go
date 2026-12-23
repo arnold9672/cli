@@ -78,7 +78,7 @@ func command(out, stderr io.Writer, factory func(string) *cmdutil.Factory) *cobr
 	root.PersistentFlags().StringVar(&profile, "profile", "", "lark-cli profile (user access, memory:hub)")
 	for _, mode := range []string{"query", "download"} {
 		r := request{Mode: mode}
-		var start, end, dir string
+		var start, end, dir, user string
 		var dry bool
 		c := &cobra.Command{Use: mode, Short: "Return one page of your own trajectory as JSON", Args: func(_ *cobra.Command, args []string) error {
 			if len(args) > 0 {
@@ -101,7 +101,7 @@ func command(out, stderr io.Writer, factory func(string) *cmdutil.Factory) *cobr
 		} else {
 			c.Short = "Export all pages to a new private directory"
 			f.StringVar(&dir, "output", "", "new directory under the working directory (required)")
-			f.StringVar(&r.Target, "user", "", "same-tenant target OpenID (default: self, requires authorization)")
+			f.StringVar(&user, "user", "", "same-tenant OpenID or email (email lookup needs contact:user:search; default: self)")
 		}
 		c.RunE = func(cmd *cobra.Command, _ []string) error {
 			var err error
@@ -140,9 +140,17 @@ func command(out, stderr io.Writer, factory func(string) *cmdutil.Factory) *cobr
 					}
 				}
 			}
+			var email string
 			if mode == "download" {
-				if f.Changed("user") && !openID.MatchString(r.Target) {
-					return invalid("--user", "expected a nonempty application OpenID (ou_...)")
+				if f.Changed("user") {
+					switch {
+					case openID.MatchString(user):
+						r.Target = user
+					case validEmail(user):
+						email = user
+					default:
+						return invalid("--user", "expected an application OpenID (ou_...) or a single email address")
+					}
 				}
 				if strings.TrimSpace(dir) == "" {
 					return invalid("--output", "specify a new output directory")
@@ -163,16 +171,29 @@ func command(out, stderr io.Writer, factory func(string) *cmdutil.Factory) *cobr
 				return err
 			}
 			if dry {
+				if email != "" {
+					first.Target = "<resolved_open_id>"
+				}
 				preview := map[string]any{"method": "POST", "url": baseURL + path, "headers": headers(), "body": first}
+				if email != "" {
+					preview["target_lookup"] = map[string]string{"method": "POST", "url": baseURL + contactPath, "scope": "contact:user:search"}
+				}
 				if r.End-r.Start > windowMS {
 					preview["window_count"] = 1 + (r.End-r.Start-1)/windowMS
 				}
 				return emit(out, preview)
 			}
-			call, err := newCaller(cmd.Context(), factory(profile))
+			api, err := newPREClient(cmd.Context(), factory(profile))
 			if err != nil {
 				return err
 			}
+			if email != "" {
+				r.Target, err = resolveEmail(cmd.Context(), api, email)
+				if err != nil {
+					return err
+				}
+			}
+			call := trajectoryCaller(api)
 			if mode == "download" {
 				return export(cmd.Context(), call, r, dir, out)
 			}

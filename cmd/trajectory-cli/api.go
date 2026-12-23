@@ -35,7 +35,8 @@ func headers() map[string]string {
 type preTransport struct{ base http.RoundTripper }
 
 func (p preTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.Method != http.MethodPost || req.URL.String() != baseURL+path || req.Host != req.URL.Host {
+	dest := req.URL.String()
+	if req.Method != http.MethodPost || (dest != baseURL+path && dest != baseURL+contactPath+"?page_size=30") || req.Host != req.URL.Host {
 		return nil, errs.NewNetworkError(errs.SubtypeNetworkTransport, "refusing unexpected trajectory destination")
 	}
 	req = req.Clone(req.Context())
@@ -61,7 +62,7 @@ type status struct {
 
 type caller func(context.Context, request) (page, error)
 
-func newCaller(ctx context.Context, f *cmdutil.Factory) (caller, error) {
+func newPREClient(ctx context.Context, f *cmdutil.Factory) (*client.APIClient, error) {
 	acct, err := f.Credential.ResolveAccount(ctx)
 	if err != nil {
 		return nil, err
@@ -80,50 +81,63 @@ func newCaller(ctx context.Context, f *cmdutil.Factory) (caller, error) {
 	sdk := lark.NewClient(acct.AppID, credential.RuntimeAppSecret(acct.AppSecret),
 		lark.WithEnableTokenCache(false), lark.WithLogLevel(larkcore.LogLevelError),
 		lark.WithOpenBaseUrl(baseURL), lark.WithHttpClient(hc))
-	api := client.APIClient{SDK: sdk, Config: acct.ToCliConfig(), Credential: f.Credential, ErrOut: f.IOStreams.ErrOut}
+	return &client.APIClient{SDK: sdk, Config: acct.ToCliConfig(), Credential: f.Credential, ErrOut: f.IOStreams.ErrOut}, nil
+}
+
+func postPRE[T any](ctx context.Context, api *client.APIClient, mode string, req client.RawApiRequest) (*T, string, error) {
+	req.Method, req.As = http.MethodPost, core.AsUser
+	resp, err := api.DoAPI(ctx, req)
+	if err != nil {
+		return nil, "", err
+	}
+	id := resp.Header.Get("X-Tt-Logid")
+	var result struct {
+		Code *int `json:"code"`
+		Data *T   `json:"data"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(resp.RawBody))
+	dec.UseNumber()
+	if err := dec.Decode(&result); err != nil || result.Code == nil || !json.Valid(resp.RawBody) {
+		return nil, id, errs.NewInternalError(errs.SubtypeInvalidResponse, "invalid PRE response for %s (HTTP %d)", req.URL, resp.StatusCode).WithLogID(id).WithCause(err)
+	}
+	if *result.Code != 0 {
+		var body map[string]any
+		if err := json.Unmarshal(resp.RawBody, &body); err != nil {
+			return nil, id, badPage(id)
+		}
+		if id != "" {
+			body["log_id"] = id
+		}
+		return nil, id, errclass.BuildAPIError(body, errclass.ClassifyContext{Identity: "user", Brand: string(api.Config.Brand), AppID: api.Config.AppID, LarkCmd: "trajectory-cli " + mode})
+	}
+	if env := resp.Header.Get("X-Tt-Env"); env != "" && env != lane {
+		return nil, id, errs.NewInternalError(errs.SubtypeInvalidResponse, "unexpected trajectory environment").WithLogID(id)
+	}
+	if resp.StatusCode != http.StatusOK || result.Data == nil {
+		return nil, id, errs.NewInternalError(errs.SubtypeInvalidResponse, "missing or invalid PRE response for %s", req.URL).WithLogID(id)
+	}
+	return result.Data, id, nil
+}
+
+func trajectoryCaller(api *client.APIClient) caller {
+	type pageData struct {
+		page
+		Nested *page `json:"data"`
+	}
 	return func(ctx context.Context, r request) (page, error) {
-		resp, err := api.DoAPI(ctx, client.RawApiRequest{Method: "POST", URL: path, Data: r, As: core.AsUser})
+		data, id, err := postPRE[pageData](ctx, api, r.Mode, client.RawApiRequest{URL: path, Data: r})
 		if err != nil {
 			return page{}, err
 		}
-		id := resp.Header.Get("X-Tt-Logid")
-		var result struct {
-			Code *int `json:"code"`
-			Data *struct {
-				page
-				Nested *page `json:"data"`
-			} `json:"data"`
-		}
-		dec := json.NewDecoder(bytes.NewReader(resp.RawBody))
-		dec.UseNumber()
-		if err := dec.Decode(&result); err != nil || result.Code == nil || !json.Valid(resp.RawBody) {
-			return page{}, errs.NewInternalError(errs.SubtypeInvalidResponse, "invalid trajectory response (HTTP %d)", resp.StatusCode).WithLogID(id).WithCause(err)
-		}
-		if *result.Code != 0 {
-			var body map[string]any
-			if err := json.Unmarshal(resp.RawBody, &body); err != nil {
-				return page{}, badPage(id)
-			}
-			if id != "" {
-				body["log_id"] = id
-			}
-			return page{}, errclass.BuildAPIError(body, errclass.ClassifyContext{Identity: "user", Brand: string(acct.Brand), AppID: acct.AppID, LarkCmd: "trajectory-cli " + r.Mode})
-		}
-		if env := resp.Header.Get("X-Tt-Env"); env != "" && env != lane {
-			return page{}, errs.NewInternalError(errs.SubtypeInvalidResponse, "unexpected trajectory environment").WithLogID(id)
-		}
-		if result.Data == nil {
-			return page{}, badPage(id)
-		}
 		// PRE wraps the RPC response's data field in the gateway data envelope.
-		p := &result.Data.page
-		if result.Data.Nested != nil {
+		p := &data.page
+		if data.Nested != nil {
 			if p.Items != nil {
 				return page{}, badPage(id)
 			}
-			p = result.Data.Nested
+			p = data.Nested
 		}
-		if resp.StatusCode != http.StatusOK || p.Items == nil || p.More == nil || *p.More != (p.Token != "") || *p.More && p.Token == r.Page {
+		if p.Items == nil || p.More == nil || *p.More != (p.Token != "") || *p.More && p.Token == r.Page {
 			return page{}, badPage(id)
 		}
 		p.LogID = id
@@ -142,13 +156,13 @@ func newCaller(ctx context.Context, f *cmdutil.Factory) (caller, error) {
 				}
 			}
 		}
-		scan := output.ScanForSafety("trajectory-cli "+r.Mode, p, f.IOStreams.ErrOut)
+		scan := output.ScanForSafety("trajectory-cli "+r.Mode, p, api.ErrOut)
 		if scan.Blocked {
 			return page{}, scan.BlockErr
 		}
-		output.WriteAlertWarning(f.IOStreams.ErrOut, scan.Alert)
+		output.WriteAlertWarning(api.ErrOut, scan.Alert)
 		return *p, nil
-	}, nil
+	}
 }
 
 func str(obj map[string]any, key string) string { s, _ := obj[key].(string); return s }
