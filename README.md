@@ -1,3 +1,5 @@
+本分支另提供独立的 [trajectory-cli 查询和下载命令](./TRAJECTORY_CLI.md)，仅供 PRE / PPE 联调。
+
 # lark-memory-cli
 
 `lark-memory-cli` 是这个 fork 中面向 Memory Hub 的专用命令入口，目前只聚焦六个
