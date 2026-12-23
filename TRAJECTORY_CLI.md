@@ -63,6 +63,7 @@ trajectory-cli download --user colleague@example.com --sources im \
 
 - 成功时读取 `items.jsonl` 和 `manifest.json`。清单内的 `pagination_finished` 只表示分页结束。未核实的覆盖范围为 `unknown`。
 - 发现缺口、无效游标或请求失败时命令非零退出。请求失败时停止后续窗口。已写入的记录保存在 `items.partial.jsonl`。检查 stderr 的错误码、LogID 和清单，重试请换新目录。不要提交导出数据。
+- 来源或覆盖范围不完整时，清单的 `first_coverage_gap` 记录首个缺口的来源、状态、LogID 及接口返回的动作和原因。例如当天 IM 返回 `waiting_partition` 时，0 条结果仍需等待分区就绪后复查。
 - 联调期间下载请求保留 `mode=download`、下载白名单和目标用户校验，服务端临时调用 `QueryTrajectory`。导出遵循查询接口的可见性和正文规则。开启 `--content` 后，连续的文档编辑可能合并，部分事件只有标题。需要逐条核对事件数量时，先不加 `--content` 导出元数据。后续更换专用 RPC 时，旧下载游标会失效，请换新目录重新下载。
 
 ## 验证

@@ -16,12 +16,21 @@ import (
 	"code.byted.org/lark_search/larksuite-cli/internal/vfs"
 )
 
+type coverageGap struct {
+	Source string `json:"source"`
+	Action string `json:"action,omitempty"`
+	State  string `json:"state"`
+	Reason string `json:"reason,omitempty"`
+	LogID  string `json:"log_id,omitempty"`
+}
+
 type manifest struct {
 	Pages        int               `json:"pages"`
 	Count        int               `json:"count"`
 	Finished     bool              `json:"pagination_finished"`
 	SourceStates map[string]string `json:"source_states"`
 	Coverage     string            `json:"coverage"`
+	FirstGap     *coverageGap      `json:"first_coverage_gap,omitempty"`
 	ContentGaps  int               `json:"content_gaps"`
 	File         string            `json:"file"`
 	LastLogID    string            `json:"last_log_id,omitempty"`
@@ -103,11 +112,17 @@ func (m *manifest) collect(ctx context.Context, call caller, full request, enc *
 			if !gap(m.SourceStates[s.Source]) {
 				m.SourceStates[s.Source] = s.State
 			}
+			if gap(s.State) && m.FirstGap == nil {
+				m.FirstGap = &coverageGap{Source: s.Source, State: s.State, Reason: s.Reason, LogID: p.LogID}
+			}
 		}
 		for _, c := range p.Coverage {
-			if gap(str(c, "state")) {
-				m.Coverage = "partial"
+			if state := str(c, "state"); gap(state) && m.FirstGap == nil {
+				m.FirstGap = &coverageGap{Source: str(c, "source"), Action: str(c, "action"), State: state, Reason: str(c, "reason"), LogID: p.LogID}
 			}
+		}
+		if m.FirstGap != nil {
+			m.Coverage = "partial"
 		}
 		for _, item := range p.Items {
 			if err := completeItem(ctx, call, r, item); err != nil {
@@ -133,13 +148,8 @@ func (m *manifest) collect(ctx context.Context, call caller, full request, enc *
 		r.Page = p.Token
 	}
 	m.Finished = true
-	for _, state := range m.SourceStates {
-		if gap(state) {
-			m.Coverage = "partial"
-		}
-	}
 	if m.Coverage == "partial" || m.ContentGaps > 0 {
-		return errs.NewValidationError(errs.SubtypeFailedPrecondition, "incomplete trajectory export").WithHint("inspect manifest.json and items.partial.jsonl")
+		return errs.NewValidationError(errs.SubtypeFailedPrecondition, "incomplete trajectory export").WithLogID(m.LastLogID).WithHint("inspect first_coverage_gap and content_gaps in manifest.json and review items.partial.jsonl")
 	}
 	return nil
 }

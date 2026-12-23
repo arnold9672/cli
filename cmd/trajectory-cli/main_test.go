@@ -156,6 +156,23 @@ func TestDownloadIndependentPagination(t *testing.T) {
 	}
 }
 
+func TestDownloadCoverageGap(t *testing.T) {
+	cmdutil.TestChdir(t, t.TempDir())
+	_, err := run(t, "download", func(req *http.Request) (*http.Response, error) {
+		return success(`{"items":[],"has_more":false,"source_statuses":[{"source":"im","state":"no_records"}],"coverages":[{"source":"im","action":"SEND","state":"partial","reason":"waiting_partition"}]}`), nil
+	}, "--sources", "im", "--output", "result")
+	if p, ok := errs.ProblemOf(err); !ok || p.LogID != "test-log" {
+		t.Fatalf("expected incomplete export with log ID, got %v", err)
+	}
+	data, err := vfs.ReadFile("result/manifest.json")
+	var m manifest
+	want := coverageGap{Source: "im", Action: "SEND", State: "partial", Reason: "waiting_partition", LogID: "test-log"}
+	if err != nil || json.Unmarshal(data, &m) != nil || !m.Finished || m.File != "items.partial.jsonl" ||
+		m.Coverage != "partial" || m.FirstGap == nil || *m.FirstGap != want {
+		t.Fatalf("missing coverage details: %s, %v", data, err)
+	}
+}
+
 func TestIncompleteDownload(t *testing.T) {
 	for _, tc := range []struct{ name, body string }{
 		{"missing cursor", `{"items":[],"has_more":true}`},
