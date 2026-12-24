@@ -100,3 +100,9 @@ lark-memory-cli memory +graph-range --as user --user colleague@example.com \
 | `edges[]` | 每条边读作 `from_node_id` → `relation_type` → `to_node_id`，两端对应 `node_id`；`edge_id` 标识这条关系。 |
 | `event_time_sec` / `graph_date` | 事件发生时间（Unix 秒）／节点归属日期。 |
 | `detail.markdown` / `detail.source[]` | 节点或边的可选正文／来源引用。要判断“谁做了什么”，读正文；仅凭关系类型不能确定操作者。 |
+
+下面是一行虚构的 NDJSON：`chat-day-1` 是会话日节点，`doc-day-1` 是文档日节点。两者之间的 `im_doc_share` 表示该文档在会话中被分享；这条样例没有记录分享人。
+
+```json
+{"ok":true,"identity":"user","data":{"window_index":1,"start_time_sec":1797984000,"end_time_sec":1797987600,"data":{"nodes":[{"node_id":"chat-day-1","node_type":1,"source_id":"chat-demo","event_time_sec":1797984300},{"node_id":"doc-day-1","node_type":2,"source_id":"doc-demo","event_time_sec":1797984300}],"edges":[{"edge_id":"edge-1","from_node_id":"chat-day-1","relation_type":"im_doc_share","to_node_id":"doc-day-1","event_time_sec":1797984300,"detail":{"markdown":"群里分享了《项目计划》。","source":[{"entity_type":"doc","entity_id":"doc-demo","doc_title":"项目计划"}]}}]}}}
+```
