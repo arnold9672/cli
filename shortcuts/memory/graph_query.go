@@ -14,6 +14,7 @@ import (
 
 	"code.byted.org/lark_search/larksuite-cli/errs"
 	"code.byted.org/lark_search/larksuite-cli/internal/client"
+	"code.byted.org/lark_search/larksuite-cli/internal/memorypre"
 	"code.byted.org/lark_search/larksuite-cli/shortcuts/common"
 )
 
@@ -32,6 +33,7 @@ var MemoryGraphRange = common.Shortcut{
 	Flags: []common.Flag{
 		{Name: "start-time-sec", Desc: "inclusive Unix-second start", Required: true},
 		{Name: "end-time-sec", Desc: "exclusive Unix-second end", Required: true},
+		{Name: "user", Desc: "same-tenant target email for an authorized PRE query (default: yourself)"},
 	},
 	Preflight: validateGraphQueryRawFlags,
 	Validate: func(ctx context.Context, rctx *common.RuntimeContext) error {
@@ -60,8 +62,18 @@ var MemoryGraphRange = common.Shortcut{
 		}
 
 		dryRun := common.NewDryRunAPI()
+		path := graphQueryPath
+		if email := rctx.Str("user"); email != "" {
+			dryRun.POST(memorypre.BaseURL + memorypre.ContactPath).
+				Params(map[string]any{"page_size": 30}).
+				Body(memorypre.EmailSearchBody(email)).
+				Desc("Resolve the exact same-tenant email once")
+			dryRun.Set("headers", memorypre.Headers())
+			path = memorypre.BaseURL + graphQueryPath
+			spec.UserID = "<resolved_open_id>"
+		}
 		for _, window := range spec.Windows {
-			dryRun.POST(graphQueryPath).
+			dryRun.POST(path).
 				Desc(fmt.Sprintf("Query Memory Graph data for window %d", window.Index)).
 				Body(buildGraphQueryBody(spec, window))
 		}
@@ -76,11 +88,22 @@ var MemoryGraphRange = common.Shortcut{
 		if err != nil {
 			return err
 		}
-		return executeGraphQuery(rctx, spec)
+		if email := rctx.Str("user"); email != "" {
+			return executeGraphQueryForEmail(ctx, rctx, spec, email)
+		}
+		return executeGraphQuery(rctx, spec, func(callCtx context.Context, body map[string]any) (map[string]any, error) {
+			return callMemoryAPITypedWithContext(rctx, callCtx, http.MethodPost, graphQueryPath, body)
+		})
 	},
 }
 
 func validateGraphQueryRawFlags(_ context.Context, cmd *cobra.Command) error {
+	if cmd.Flags().Changed("user") {
+		email, _ := cmd.Flags().GetString("user")
+		if !memorypre.ValidEmail(email) {
+			return errs.NewValidationError(errs.SubtypeInvalidArgument, "--user requires an exact email address").WithParam("--user")
+		}
+	}
 	startTimeSec, _ := cmd.Flags().GetString("start-time-sec")
 	endTimeSec, _ := cmd.Flags().GetString("end-time-sec")
 	jqExpr, _ := cmd.Flags().GetString("jq")
@@ -121,15 +144,31 @@ func graphQuerySpecFromRuntime(rctx *common.RuntimeContext) (graphQuerySpec, err
 	return parseGraphQuerySpec(rctx.Str("start-time-sec"), rctx.Str("end-time-sec"))
 }
 
-func executeGraphQuery(rctx *common.RuntimeContext, spec graphQuerySpec) error {
+func executeGraphQueryForEmail(ctx context.Context, rctx *common.RuntimeContext, spec graphQuerySpec, email string) error {
+	if err := rctx.EnsureScopes([]string{"contact:user:search"}); err != nil {
+		return err
+	}
+	api, err := memorypre.NewClient(ctx, rctx.Factory, graphQueryPath)
+	if err != nil {
+		return err
+	}
+	const command = "lark-memory-cli memory +graph-range"
+	spec.UserID, err = memorypre.ResolveEmail(ctx, api, email, command)
+	if err != nil {
+		return err
+	}
+	return executeGraphQuery(rctx, spec, func(callCtx context.Context, body map[string]any) (map[string]any, error) {
+		data, _, err := memorypre.Post[map[string]any](callCtx, api, command, client.RawApiRequest{URL: graphQueryPath, Data: body})
+		if err != nil {
+			return nil, err
+		}
+		return *data, nil
+	})
+}
+
+func executeGraphQuery(rctx *common.RuntimeContext, spec graphQuerySpec, post func(context.Context, map[string]any) (map[string]any, error)) error {
 	call := func(callCtx context.Context, window graphTimeWindow) (map[string]interface{}, error) {
-		return callMemoryAPITypedWithContext(
-			rctx,
-			client.WithSingleTransportAttempt(callCtx),
-			http.MethodPost,
-			graphQueryPath,
-			buildGraphQueryBody(spec, window),
-		)
+		return post(client.WithSingleTransportAttempt(callCtx), buildGraphQueryBody(spec, window))
 	}
 	emit := func(out graphWindowResult) error {
 		var renderErr error

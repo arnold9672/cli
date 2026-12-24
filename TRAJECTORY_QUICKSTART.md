@@ -76,3 +76,17 @@ trajectory-cli download --start "$START" --end "$END" --sources im --user collea
 - **查询**　只要 `data.has_more=true`，即使本页 `items` 为空，也要保留原参数，用 `--page-token` 传回 `data.page_token`。单条轨迹若有 `content_page_token`，用 `--content-page-token` 单独续取该条正文。
 - **下载**　退出码为 0 时读取 `items.jsonl`。在 `manifest.json` 中，`count` 是已写入的记录数，`pagination_finished` 表示是否翻完列表，`coverage=unknown` 表示数据覆盖范围尚未核实。
 - **导出不完整**　查看 stderr 和清单中的 `first_coverage_gap`、`content_gaps`（请求正文后，正文状态未达到 `success` 的记录数）及 `last_log_id`。已写入的记录保存在 `items.partial.jsonl`。若缺口原因为 `waiting_partition`，说明相应数据尚未就绪，此时 0 条不能作为用户没有活动的依据。重试请换新目录。
+
+## 4. 按邮箱查询 Memory Graph
+
+同一个 `jhn_trajectory` 分支也包含 `lark-memory-cli`。在前面克隆的目录编译即可：
+
+```sh
+(cd trajectory-src && go build -mod=readonly -o ./bin/lark-memory-cli .)
+END_SEC=$(date +%s)
+./trajectory-src/bin/lark-memory-cli memory +graph-range --as user \
+  --user colleague@example.com --start-time-sec "$((END_SEC - 3600))" \
+  --end-time-sec "$END_SEC" --format ndjson
+```
+
+将邮箱换为同租户用户的完整邮箱。邮箱查询需要 `memory:hub` 和 `contact:user:search` 两个 scope，在 PRE 的 `ppe_trajectory_real_time` 泳道执行，跨人访问须经管理员授权。`--as user` 使用当前登录人的身份。省略 `--user` 查询本人。时间按 Unix 秒传入，总范围最多 7 天。加 `--dry-run` 可预览邮箱解析和各时间窗的请求。

@@ -54,3 +54,22 @@ func TestMemoryGraphProtocolDryRun(t *testing.T) {
 		}
 	}
 }
+
+func TestGraphRangeTargetEmailDryRun(t *testing.T) {
+	setMemoryDryRunEnv(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	result, err := clie2e.RunCmd(ctx, clie2e.Request{Args: []string{"memory", "+graph-range", "--dry-run", "--user", "colleague@example.com", "--start-time-sec", "100", "--end-time-sec", "86501"}, DefaultAs: "user", Format: "json"})
+	require.NoError(t, err)
+	result.AssertExitCode(t, 0)
+	calls := gjson.Get(result.Stdout, "api").Array()
+	require.Len(t, calls, 3)
+	require.Equal(t, "https://open.feishu-pre.cn/open-apis/contact/v3/users/search", calls[0].Get("url").String())
+	require.Equal(t, "colleague@example.com", calls[0].Get("body.query").String())
+	require.True(t, calls[0].Get("body.filter.exclude_outer_contact").Bool())
+	for _, c := range calls[1:] {
+		require.Equal(t, "https://open.feishu-pre.cn/open-apis/search/v2/memory_hub/graph_query", c.Get("url").String())
+		require.Equal(t, "<resolved_open_id>", c.Get("body.user_id").String())
+	}
+	require.Equal(t, "ppe_trajectory_real_time", gjson.Get(result.Stdout, "headers.X-TT-Env").String())
+}

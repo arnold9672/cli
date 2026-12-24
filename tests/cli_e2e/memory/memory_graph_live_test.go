@@ -19,6 +19,20 @@ import (
 // TestMemoryGraphRangeLive verifies an authenticated, read-only Graph range command.
 // It intentionally asserts only the success envelope, never graph contents.
 func TestMemoryGraphRangeLive(t *testing.T) {
+	testGraphRangeLive(t, nil)
+}
+
+// Supply an authorized same-tenant email for read-only PPE verification.
+func TestMemoryGraphRangeEmailLive(t *testing.T) {
+	email := os.Getenv("TEST_GRAPH_RANGE_EMAIL")
+	if email == "" {
+		t.Skip("set TEST_GRAPH_RANGE_EMAIL to test an authorized target")
+	}
+	testGraphRangeLive(t, []string{"--user", email})
+}
+
+func testGraphRangeLive(t *testing.T, extra []string) {
+	t.Helper()
 	if os.Getenv("TEST_USER_ACCESS_TOKEN") == "" {
 		clie2e.SkipWithoutUserToken(t)
 	}
@@ -29,11 +43,11 @@ func TestMemoryGraphRangeLive(t *testing.T) {
 	t.Cleanup(cancel)
 
 	result, err := clie2e.RunCmd(ctx, clie2e.Request{
-		Args: []string{
+		Args: append([]string{
 			"memory", "+graph-range",
 			"--start-time-sec", strconv.FormatInt(startTimeSec, 10),
 			"--end-time-sec", strconv.FormatInt(endTimeSec, 10),
-		},
+		}, extra...),
 		DefaultAs: "user",
 		Format:    "json",
 	})

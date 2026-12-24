@@ -1342,3 +1342,49 @@ func firstGraphNodeID(t *testing.T, data map[string]interface{}) string {
 	nodeID, _ := node["node_id"].(string)
 	return nodeID
 }
+
+func TestGraphRangeResolvesEmailOnceForPREWindows(t *testing.T) {
+	f, out, _, reg := memoryGraphTestFactory(t)
+	t.Setenv(envMemoryTTEnv, "ppe_other")
+	lookup := &httpmock.Stub{Method: "POST", URL: "https://open.feishu-pre.cn/open-apis/contact/v3/users/search?page_size=30", RawBody: []byte(`{"code":0,"data":{"items":[{"id":"ou_colleague","meta_data":{"enterprise_mail_address":"Colleague@example.com","is_cross_tenant":false}}],"has_more":false}}`)}
+	graph := &httpmock.Stub{Method: "POST", URL: "https://open.feishu-pre.cn" + graphQueryPath, Reusable: true, RawBody: []byte(`{"code":0,"data":{"data":{"nodes":[],"edges":[]}}}`)}
+	reg.Register(lookup)
+	reg.Register(graph)
+	err := runMemoryShortcut(t, MemoryGraphRange, []string{"+graph-range", "--user", "colleague@example.com", "--start-time-sec", "100", "--end-time-sec", "86501", "--as", "user", "--format", "ndjson"}, f, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg.Verify(t)
+	if len(lookup.CapturedBodies) != 1 || len(graph.CapturedBodies) != 2 {
+		t.Fatalf("got %d lookups, %d graph calls", len(lookup.CapturedBodies), len(graph.CapturedBodies))
+	}
+	for _, stub := range []*httpmock.Stub{lookup, graph} {
+		h := stub.CapturedHeaders
+		if h.Get("Authorization") != "Bearer test-token" || h.Get("X-Use-PPE") != "1" || h.Get("X-Tt-Env") != "ppe_trajectory_real_time" || h.Get("X-Schedule-Vdc") != "hl" {
+			t.Fatal("incorrect route or identity")
+		}
+	}
+	for _, raw := range graph.CapturedBodies {
+		var body map[string]any
+		if json.Unmarshal(raw, &body) != nil || body["user_id"] != "ou_colleague" || len(body) != 2 {
+			t.Fatal("window did not use resolved OpenID and time range")
+		}
+	}
+}
+
+func TestGraphRangeInvalidOrUnresolvedEmailCannotQuerySelf(t *testing.T) {
+	for _, email := range []string{"", "ou_someone", "missing@example.com"} {
+		t.Run(email, func(t *testing.T) {
+			f, out, _, reg := memoryGraphTestFactory(t)
+			if email == "missing@example.com" {
+				reg.Register(&httpmock.Stub{Method: "POST", URL: "/open-apis/contact/v3/users/search", RawBody: []byte(`{"code":0,"data":{"items":[],"has_more":false}}`)})
+			}
+			err := runMemoryShortcut(t, MemoryGraphRange, []string{"+graph-range", "--user", email, "--start-time-sec", "100", "--end-time-sec", "101", "--as", "user"}, f, out)
+			var validation *errs.ValidationError
+			if !errors.As(err, &validation) || validation.Param != "--user" || out.Len() != 0 {
+				t.Fatalf("unexpected outcome for invalid target: %v", err)
+			}
+			reg.Verify(t)
+		})
+	}
+}

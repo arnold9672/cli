@@ -108,13 +108,6 @@ func TestFixedRouteQueryAndRedirect(t *testing.T) {
 	if err == nil || calls != 1 {
 		t.Fatal("redirect not rejected")
 	}
-	guard := preTransport{base: roundTrip(func(*http.Request) (*http.Response, error) { t.Fatal("escaped route"); return nil, nil })}
-	for _, url := range []string{"https://open.feishu.cn" + path, baseURL + path + "?x-tt-env=prod", baseURL + "/anything"} {
-		req, _ := http.NewRequest("POST", url, nil)
-		if _, err := guard.RoundTrip(req); err == nil {
-			t.Fatal("unexpected URL accepted")
-		}
-	}
 }
 
 func TestDownloadIndependentPagination(t *testing.T) {

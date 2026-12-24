@@ -270,8 +270,8 @@ Agent 应先完成用户请求所需的事实检索，再应用“跨场景稳�
 
 ## 查询 Memory Graph 历史数据
 
-`memory +graph-range` 仅支持查询当前登录用户的历史 Memory Graph 节点或边，请求体中的
-`user_id` 会自动使用登录态的 `open_id`。
+`memory +graph-range` 默认查询当前登录用户的历史 Memory Graph 节点或边。`jhn_trajectory` 分支还支持
+通过 `--user colleague@example.com` 在 PRE 泳道查询已授权的同租户用户。见[按邮箱查询说明](TRAJECTORY_QUICKSTART.md#4-按邮箱查询-memory-graph)。
 
 ```bash
 lark-memory-cli memory +graph-range --as user \

@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +18,7 @@ import (
 	"code.byted.org/lark_search/larksuite-cli/errs"
 	_ "code.byted.org/lark_search/larksuite-cli/extension/credential/env"
 	"code.byted.org/lark_search/larksuite-cli/internal/cmdutil"
+	"code.byted.org/lark_search/larksuite-cli/internal/memorypre"
 	"code.byted.org/lark_search/larksuite-cli/internal/output"
 	"code.byted.org/lark_search/larksuite-cli/internal/validate"
 )
@@ -65,8 +65,6 @@ func timestamp(value, flag string) (int64, error) {
 	}
 	return 0, invalid(flag, "expected RFC3339 with timezone or a 13-digit Unix millisecond timestamp")
 }
-
-var openID = regexp.MustCompile(`^ou_[A-Za-z0-9_-]+$`)
 
 func command(out, stderr io.Writer, factory func(string) *cmdutil.Factory) *cobra.Command {
 	var profile string
@@ -144,9 +142,9 @@ func command(out, stderr io.Writer, factory func(string) *cmdutil.Factory) *cobr
 			if mode == "download" {
 				if f.Changed("user") {
 					switch {
-					case openID.MatchString(user):
+					case memorypre.ValidOpenID(user):
 						r.Target = user
-					case validEmail(user):
+					case memorypre.ValidEmail(user):
 						email = user
 					default:
 						return invalid("--user", "expected an application OpenID (ou_...) or a single email address")
@@ -174,7 +172,7 @@ func command(out, stderr io.Writer, factory func(string) *cmdutil.Factory) *cobr
 				if email != "" {
 					first.Target = "<resolved_open_id>"
 				}
-				preview := map[string]any{"method": "POST", "url": baseURL + path, "headers": headers(), "body": first}
+				preview := map[string]any{"method": "POST", "url": baseURL + path, "headers": memorypre.Headers(), "body": first}
 				if email != "" {
 					preview["target_lookup"] = map[string]string{"method": "POST", "url": baseURL + contactPath, "scope": "contact:user:search"}
 				}
@@ -183,12 +181,12 @@ func command(out, stderr io.Writer, factory func(string) *cmdutil.Factory) *cobr
 				}
 				return emit(out, preview)
 			}
-			api, err := newPREClient(cmd.Context(), factory(profile))
+			api, err := memorypre.NewClient(cmd.Context(), factory(profile), path)
 			if err != nil {
 				return err
 			}
 			if email != "" {
-				r.Target, err = resolveEmail(cmd.Context(), api, email)
+				r.Target, err = memorypre.ResolveEmail(cmd.Context(), api, email, "trajectory-cli download")
 				if err != nil {
 					return err
 				}
