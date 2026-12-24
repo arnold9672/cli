@@ -39,6 +39,40 @@ trajectory-cli download --start "$START" --end "$END" --sources im --user collea
 
 ## 3. 读取结果
 
-- **查询** 读取 `data.items`。若 `data.has_more=true`，保留原参数，加 `--page-token` 传回 `data.page_token`。
-- **下载** 退出码为 0 时读取 `items.jsonl` 和 `manifest.json`。核对 `count` 和 `coverage`，`unknown` 表示覆盖范围未核实。
-- **失败** 检查 stderr 和清单中的 `first_coverage_gap`、`last_log_id`。`items.partial.jsonl` 仅含部分结果。`waiting_partition` 表示数据尚未就绪，不能按 0 条下结论。重试请换新目录。
+一条轨迹记录一次用户行为。`query` 返回的记录在 `data.items[]` 中。`download` 成功后，记录写入 `items.jsonl`，每行一个 JSON 对象。
+
+### 轨迹字段
+
+| 字段 | 含义 |
+| --- | --- |
+| `trajectory_id` | 轨迹事件的稳定标识。多次拉取同一时间段时，可用它对事件去重。 |
+| `source` | 行为来源。`im` 为消息，`doc` 为文档，`vc` 为会议。 |
+| `entity_type` | 行为作用的对象类型，如 `MESSAGE`（消息）、`DOCX`（文档）、`MEETING`（会议）。 |
+| `action` | 用户做了什么。消息常见 `READ`（阅读）、`SEND`（发送）、`REPLY`（回复）、`REACTION`（表情回应）。文档常见 `READ`、`EDIT`（编辑）。会议常见 `PARTICIPANT_JOIN`（入会）、`PARTICIPANT_LEAVE`（离会）。 |
+| `create_time_ms`、`update_time_ms` | 轨迹事件的创建时间和更新时间，均为 Unix 毫秒时间戳。 |
+| `title` | 文档标题或会议主题，有值时返回。 |
+| `contents[]` | 加 `--content` 时返回的可见正文片段。按数组顺序读取。`kind` 表示类型，如 `message`（消息）、`block`（文档块）、`discussion`（文档讨论）。`text` 是片段文本。文档编辑可能附带编辑前的 `before_text`。`truncated=true` 表示该片段已截断。 |
+| `pack_status`、`pack_reason` | 该条轨迹的正文获取状态及可选原因。常见状态有 `not_requested`（未请求正文）、`success`（获取成功）、`partial`（部分可用）、`unavailable`（不可用）、`failed`（获取失败）。 |
+
+下面是一条虚构的消息轨迹。`action=READ` 表示用户读到了 `text` 中的消息。查找用户主动发送的消息时，用 `action=SEND` 筛选。
+
+```json
+{
+  "trajectory_id": "example-event-id",
+  "source": "im",
+  "entity_type": "MESSAGE",
+  "action": "READ",
+  "create_time_ms": 1797984000000,
+  "update_time_ms": 1797984000000,
+  "pack_status": "success",
+  "contents": [
+    { "kind": "message", "text": "周四下午一起过一下方案。" }
+  ]
+}
+```
+
+### 判断数据是否取全
+
+- **查询**　只要 `data.has_more=true`，即使本页 `items` 为空，也要保留原参数，用 `--page-token` 传回 `data.page_token`。单条轨迹若有 `content_page_token`，用 `--content-page-token` 单独续取该条正文。
+- **下载**　退出码为 0 时读取 `items.jsonl`。在 `manifest.json` 中，`count` 是已写入的记录数，`pagination_finished` 表示是否翻完列表，`coverage=unknown` 表示数据覆盖范围尚未核实。
+- **导出不完整**　查看 stderr 和清单中的 `first_coverage_gap`、`content_gaps`（请求正文后，正文状态未达到 `success` 的记录数）及 `last_log_id`。已写入的记录保存在 `items.partial.jsonl`。若缺口原因为 `waiting_partition`，说明相应数据尚未就绪，此时 0 条不能作为用户没有活动的依据。重试请换新目录。
