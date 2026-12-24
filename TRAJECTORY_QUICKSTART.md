@@ -1,43 +1,55 @@
-# trajectory-cli 快速上手
+# 轨迹与 Memory Graph CLI 快速上手
 
-查本人一页轨迹用 `query`，导出全部分页用 `download`。仅连接飞书 PRE 和 `ppe_trajectory_real_time` 泳道。
+`trajectory-cli` 查询或下载用户行为轨迹；`lark-memory-cli` 查询指定时间内的 Memory Graph 节点和边。两个工具一起安装，复用同一个 `lark-cli` 用户登录态。
 
 ## 1. 安装与授权
 
-macOS / Linux 需要 Git、Go 1.23+ 和已配置的 [lark-cli](https://github.com/larksuite/cli)。已安装并授权可直接跳到第 2 步。
+macOS / Linux 需要 Git、Make、Go 1.23+ 和已配置的 [lark-cli](https://github.com/larksuite/cli)。
 
 ```sh
 git clone --depth 1 -b jhn_trajectory https://github.com/arnold9672/cli.git trajectory-src
-(cd trajectory-src && GOBIN="$HOME/.local/bin" go install -mod=readonly ./cmd/trajectory-cli)
-export PATH="$HOME/.local/bin:$PATH"
+make -C trajectory-src install-trajectory-tools
+export PATH="$HOME/.local/share/trajectory-tools/bin:$PATH"
 trajectory-cli --help
-lark-cli auth status
+lark-memory-cli memory +graph-range --help
 ```
 
-复用 lark-cli 的用户登录态。缺少授权时由本人执行 `lark-cli auth login --scope "memory:hub"`。按邮箱下载时再加通讯录权限，使用 `--scope "memory:hub contact:user:search"`。多应用时给两个 CLI 传相同的 `--profile`。
+已有该分支的本地副本时，在仓库执行 `git pull --ff-only && make install-trajectory-tools` 即可同时升级。新终端也要设置上述 `PATH`。用 `lark-cli auth status` 检查登录态；需要授权时由本人执行 `lark-cli auth login --scope "memory:hub"`。按邮箱查人时改用 `--scope "memory:hub contact:user:search"`。使用多个 profile 时，登录和查询使用同一 `--profile`。
 
-## 2. 查询与下载
+## 2. 命令与参数
 
-按需修改日期。含开始、不含结束，超过 7 天自动串行分段。来源可选 `im`（消息）、`doc`（文档）、`vc`（会议）。默认只取元数据，加 `--content` 获取有权查看的正文。
+下面的命令都取最近一小时。将 `colleague@example.com` 换为同租户用户的完整邮箱。
 
 ```sh
-START='2026-12-21T00:00:00+08:00'
-END='2026-12-22T00:00:00+08:00'
+END_SEC=$(date +%s)
+START_SEC=$((END_SEC - 3600))
+START_MS=$((START_SEC * 1000))
+END_MS=$((END_SEC * 1000))
 
-# 查询本人，输出 JSON
-trajectory-cli query --start "$START" --end "$END" --sources im --page-size 20
+# 查本人一页轨迹（JSON）
+trajectory-cli query --start "$START_MS" --end "$END_MS" --sources im --page-size 20
 
-# 下载本人，输出到当前目录下的新目录
-trajectory-cli download --start "$START" --end "$END" --sources im,doc,vc --content --output ./my-export
+# 下载本人轨迹及可见正文到新目录
+trajectory-cli download --start "$START_MS" --end "$END_MS" --sources im,doc,vc --content --output ./my-export
 
-# 下载同租户同事的轨迹（仅支持 BOE 环境和管理员授权租户）
-# 将示例邮箱替换为同事的邮箱或当前应用下的 OpenID
-trajectory-cli download --start "$START" --end "$END" --sources im --user colleague@example.com --output ./team-export
+# 下载已获授权的同租户同事轨迹
+trajectory-cli download --start "$START_MS" --end "$END_MS" --sources im --user colleague@example.com --output ./team-export
+
+# 查 Memory Graph；省略 --user 查本人
+lark-memory-cli memory +graph-range --as user --user colleague@example.com \
+  --start-time-sec "$START_SEC" --end-time-sec "$END_SEC" --format ndjson
 ```
 
-下载本人轨迹无需加入白名单。下载他人轨迹时，操作人须在下载白名单内并获得跨人授权。加 `--dry-run` 可离线预览参数，邮箱不会实际解析。
+| 参数 | 轨迹 `query` / `download` | Memory `+graph-range` |
+| --- | --- | --- |
+| 时间 | `--start` / `--end`：RFC3339 或 Unix **毫秒**，含开始、不含结束；超过 7 天自动串行分段。 | `--start-time-sec` / `--end-time-sec`：Unix **秒**，一次命令最多 7 天。 |
+| 身份与目标 | `query` 只查本人；`download` 默认本人，`--user` 可填同租户邮箱或当前应用下的 OpenID。 | `--as user` 使用登录人身份；`--user` 填同租户邮箱，省略时查本人。 |
+| 内容与输出 | `--sources` 可选 `im`（消息）、`doc`（文档）、`vc`（会议）；默认元数据，`--content` 取可见正文。`query` 用 `--page-size` 指定页大小，`download` 用 `--output` 指定新目录。 | `--format ndjson` 按行输出，便于 Agent 处理；也可用 `--format json`。 |
+| 预览 | `--dry-run` 离线预览请求。 | `--dry-run` 预览邮箱解析步骤和分窗请求。 |
 
-## 3. 读取结果
+轨迹命令和指定 `--user` 的 Graph 查询连接飞书 PRE 的 `ppe_trajectory_real_time` 泳道；Graph 省略 `--user` 时沿用原有路由。本人查询及下载无需跨人白名单；访问他人数据要求同租户、管理员授权且操作人已加白。跨人轨迹下载仅支持 BOE 环境和管理员授权租户。
+
+## 3. 轨迹结果与字段
 
 一条轨迹记录一次用户行为。`query` 返回的记录在 `data.items[]` 中。`download` 成功后，记录写入 `items.jsonl`，每行一个 JSON 对象。
 
@@ -76,17 +88,3 @@ trajectory-cli download --start "$START" --end "$END" --sources im --user collea
 - **查询**　只要 `data.has_more=true`，即使本页 `items` 为空，也要保留原参数，用 `--page-token` 传回 `data.page_token`。单条轨迹若有 `content_page_token`，用 `--content-page-token` 单独续取该条正文。
 - **下载**　退出码为 0 时读取 `items.jsonl`。在 `manifest.json` 中，`count` 是已写入的记录数，`pagination_finished` 表示是否翻完列表，`coverage=unknown` 表示数据覆盖范围尚未核实。
 - **导出不完整**　查看 stderr 和清单中的 `first_coverage_gap`、`content_gaps`（请求正文后，正文状态未达到 `success` 的记录数）及 `last_log_id`。已写入的记录保存在 `items.partial.jsonl`。若缺口原因为 `waiting_partition`，说明相应数据尚未就绪，此时 0 条不能作为用户没有活动的依据。重试请换新目录。
-
-## 4. 按邮箱查询 Memory Graph
-
-同一个 `jhn_trajectory` 分支也包含 `lark-memory-cli`。在前面克隆的目录编译即可：
-
-```sh
-(cd trajectory-src && go build -mod=readonly -o ./bin/lark-memory-cli .)
-END_SEC=$(date +%s)
-./trajectory-src/bin/lark-memory-cli memory +graph-range --as user \
-  --user colleague@example.com --start-time-sec "$((END_SEC - 3600))" \
-  --end-time-sec "$END_SEC" --format ndjson
-```
-
-将邮箱换为同租户用户的完整邮箱。邮箱查询需要 `memory:hub` 和 `contact:user:search` 两个 scope，在 PRE 的 `ppe_trajectory_real_time` 泳道执行，跨人访问须经管理员授权。`--as user` 使用当前登录人的身份。省略 `--user` 查询本人。时间按 Unix 秒传入，总范围最多 7 天。加 `--dry-run` 可预览邮箱解析和各时间窗的请求。

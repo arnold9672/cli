@@ -33,6 +33,14 @@ fetch_meta:
 build: fetch_meta
 	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BINARY) .
 
+# Install the two demo CLIs together, without replacing a managed lark-cli.
+TRAJECTORY_BINDIR ?= $(HOME)/.local/share/trajectory-tools/bin
+.PHONY: install-trajectory-tools
+install-trajectory-tools:
+	mkdir -p "$(TRAJECTORY_BINDIR)"
+	go build -mod=readonly -o "$(TRAJECTORY_BINDIR)/trajectory-cli" ./cmd/trajectory-cli
+	go build -mod=readonly -o "$(TRAJECTORY_BINDIR)/lark-memory-cli" .
+
 vet: fetch_meta
 	go vet ./...
 
