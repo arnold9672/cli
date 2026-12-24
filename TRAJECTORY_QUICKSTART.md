@@ -88,3 +88,15 @@ lark-memory-cli memory +graph-range --as user --user colleague@example.com \
 - **查询**　只要 `data.has_more=true`，即使本页 `items` 为空，也要保留原参数，用 `--page-token` 传回 `data.page_token`。单条轨迹若有 `content_page_token`，用 `--content-page-token` 单独续取该条正文。
 - **下载**　退出码为 0 时读取 `items.jsonl`。在 `manifest.json` 中，`count` 是已写入的记录数，`pagination_finished` 表示是否翻完列表，`coverage=unknown` 表示数据覆盖范围尚未核实。
 - **导出不完整**　查看 stderr 和清单中的 `first_coverage_gap`、`content_gaps`（请求正文后，正文状态未达到 `success` 的记录数）及 `last_log_id`。已写入的记录保存在 `items.partial.jsonl`。若缺口原因为 `waiting_partition`，说明相应数据尚未就绪，此时 0 条不能作为用户没有活动的依据。重试请换新目录。
+
+## 4. Graph 字段速查
+
+`+graph-range --format ndjson` 每行一个时间窗。`data.start_time_sec`、`data.end_time_sec` 是 Unix 秒，含开始、不含结束。图在 `data.data` 下：
+
+| 字段 | 怎么读 |
+| --- | --- |
+| `nodes[]` | 图中的对象。`node_type`：`1` 会话（日）、`2` 文档（日）、`3` 会议、`4` 用户。会话日节点数不等于消息条数。 |
+| `node_id` / `source_id` / `root_id` | `node_id` 用于连接边；`source_id` 指向来源对象；`root_id` 用于向外查一跳。 |
+| `edges[]` | 每条边读作 `from_node_id` → `relation_type` → `to_node_id`，两端对应 `node_id`；`edge_id` 标识这条关系。 |
+| `event_time_sec` / `graph_date` | 事件发生时间（Unix 秒）／节点归属日期。 |
+| `detail.markdown` / `detail.source[]` | 节点或边的可选正文／来源引用。要判断“谁做了什么”，读正文；仅凭关系类型不能确定操作者。 |
