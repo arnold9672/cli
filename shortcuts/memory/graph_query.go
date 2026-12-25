@@ -33,7 +33,8 @@ var MemoryGraphRange = common.Shortcut{
 	Flags: []common.Flag{
 		{Name: "start-time-sec", Desc: "inclusive Unix-second start", Required: true},
 		{Name: "end-time-sec", Desc: "exclusive Unix-second end", Required: true},
-		{Name: "user", Desc: "same-tenant target email for an authorized PRE query (default: yourself)"},
+		{Name: "user", Desc: "same-tenant email or current-app OpenID for an authorized PRE query (default: yourself)"},
+		{Name: "user_name", Desc: "same-tenant name (contact:user:search); confirm ambiguous matches with --user <open_id>"},
 	},
 	Preflight: validateGraphQueryRawFlags,
 	Validate: func(ctx context.Context, rctx *common.RuntimeContext) error {
@@ -63,14 +64,21 @@ var MemoryGraphRange = common.Shortcut{
 
 		dryRun := common.NewDryRunAPI()
 		path := graphQueryPath
-		if email := rctx.Str("user"); email != "" {
-			dryRun.POST(memorypre.BaseURL + memorypre.ContactPath).
-				Params(map[string]any{"page_size": 30}).
-				Body(memorypre.EmailSearchBody(email)).
-				Desc("Resolve the exact same-tenant email once")
+		target, err := memorypre.ParseTarget(rctx.Cmd.Flags())
+		if err != nil {
+			return common.NewDryRunAPI()
+		}
+		if !target.IsSelf() {
 			dryRun.Set("headers", memorypre.Headers())
 			path = memorypre.BaseURL + graphQueryPath
-			spec.UserID = "<resolved_open_id>"
+			spec.UserID = target.OpenID
+			if target.NeedsLookup() {
+				dryRun.POST(memorypre.BaseURL + memorypre.ContactPath).
+					Params(map[string]any{"page_size": 30}).
+					Body(target.SearchBody()).
+					Desc("Resolve the same-tenant target once before querying")
+				spec.UserID = "<resolved_open_id>"
+			}
 		}
 		for _, window := range spec.Windows {
 			dryRun.POST(path).
@@ -88,8 +96,12 @@ var MemoryGraphRange = common.Shortcut{
 		if err != nil {
 			return err
 		}
-		if email := rctx.Str("user"); email != "" {
-			return executeGraphQueryForEmail(ctx, rctx, spec, email)
+		target, err := memorypre.ParseTarget(rctx.Cmd.Flags())
+		if err != nil {
+			return err
+		}
+		if !target.IsSelf() {
+			return executeGraphQueryForTarget(ctx, rctx, spec, target)
 		}
 		return executeGraphQuery(rctx, spec, func(callCtx context.Context, body map[string]any) (map[string]any, error) {
 			return callMemoryAPITypedWithContext(rctx, callCtx, http.MethodPost, graphQueryPath, body)
@@ -98,11 +110,8 @@ var MemoryGraphRange = common.Shortcut{
 }
 
 func validateGraphQueryRawFlags(_ context.Context, cmd *cobra.Command) error {
-	if cmd.Flags().Changed("user") {
-		email, _ := cmd.Flags().GetString("user")
-		if !memorypre.ValidEmail(email) {
-			return errs.NewValidationError(errs.SubtypeInvalidArgument, "--user requires an exact email address").WithParam("--user")
-		}
+	if _, err := memorypre.ParseTarget(cmd.Flags()); err != nil {
+		return err
 	}
 	startTimeSec, _ := cmd.Flags().GetString("start-time-sec")
 	endTimeSec, _ := cmd.Flags().GetString("end-time-sec")
@@ -144,16 +153,18 @@ func graphQuerySpecFromRuntime(rctx *common.RuntimeContext) (graphQuerySpec, err
 	return parseGraphQuerySpec(rctx.Str("start-time-sec"), rctx.Str("end-time-sec"))
 }
 
-func executeGraphQueryForEmail(ctx context.Context, rctx *common.RuntimeContext, spec graphQuerySpec, email string) error {
-	if err := rctx.EnsureScopes([]string{"contact:user:search"}); err != nil {
-		return err
+func executeGraphQueryForTarget(ctx context.Context, rctx *common.RuntimeContext, spec graphQuerySpec, target memorypre.Target) error {
+	if target.NeedsLookup() {
+		if err := rctx.EnsureScopes([]string{"contact:user:search"}); err != nil {
+			return err
+		}
 	}
 	api, err := memorypre.NewClient(ctx, rctx.Factory, graphQueryPath)
 	if err != nil {
 		return err
 	}
 	const command = "lark-memory-cli memory +graph-range"
-	spec.UserID, err = memorypre.ResolveEmail(ctx, api, email, command)
+	spec.UserID, err = target.Resolve(ctx, api, command)
 	if err != nil {
 		return err
 	}

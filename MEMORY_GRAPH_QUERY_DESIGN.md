@@ -51,7 +51,7 @@ lark-cli memory +graph-range \
 
 参数约束：
 
-- 命令不暴露 `--user-id`；目标用户固定为 `--as user` 对应的当前登录用户。
+- 命令不暴露 `--user-id`；`--as user` 指定登录身份，默认查本人。在 `jhn_trajectory` 分支，`--user_name` 搜索同租户姓名，`--user` 接受邮箱或当前应用的 OpenID。两者互斥，指定目标时仅走 PRE/PPE。
 - CLI 直接读取本地登录态中已经保存的当前用户 `open_id`，不接受内部数字 UID，也不执行
   UID 到 `open_id` 的通讯录转换。
 - `--start-time-sec` 是左闭区间起点，必须是非负 Unix 秒。
@@ -225,7 +225,7 @@ Graph 的时间窗口、重试和输出顺序保持在 `shortcuts/memory`，通�
 ### 参数和切分
 
 - 命令不注册 `--user-id`，传入该旧参数时由 Cobra 返回 unknown flag。
-- 登录态包含当前用户合法 `open_id` 时进入请求体；缺失或格式非法时返回 typed authentication error。
+- 未指定目标时使用登录人的合法 `open_id`，缺失或格式非法时返回 typed authentication error。
 - 负时间戳、零跨度、逆序、int64 溢出。
 - 一天、一天加一秒、恰好七天和七天加一秒。
 - 窗口连续性、边界和最大数量。

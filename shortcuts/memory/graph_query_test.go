@@ -1372,8 +1372,8 @@ func TestGraphRangeResolvesEmailOnceForPREWindows(t *testing.T) {
 	}
 }
 
-func TestGraphRangeInvalidOrUnresolvedEmailCannotQuerySelf(t *testing.T) {
-	for _, email := range []string{"", "ou_someone", "missing@example.com"} {
+func TestGraphRangeInvalidOrUnresolvedTargetCannotQuerySelf(t *testing.T) {
+	for _, email := range []string{"", "ou_", "123", "missing@example.com"} {
 		t.Run(email, func(t *testing.T) {
 			f, out, _, reg := memoryGraphTestFactory(t)
 			if email == "missing@example.com" {
@@ -1386,5 +1386,64 @@ func TestGraphRangeInvalidOrUnresolvedEmailCannotQuerySelf(t *testing.T) {
 			}
 			reg.Verify(t)
 		})
+	}
+}
+
+func TestGraphRangeNameSelection(t *testing.T) {
+	const contact = "https://open.feishu-pre.cn/open-apis/contact/v3/users/search?page_size=30"
+	const hit = `{"id":"ou_colleague","meta_data":{"i18n_names":{"zh_cn":"张三"},"is_cross_tenant":false}}`
+	const other = `{"id":"ou_other","meta_data":{"i18n_names":{"zh_cn":"张三"},"is_cross_tenant":false}}`
+	for _, tc := range []struct {
+		name, selector, value, items string
+		confirm                      bool
+	}{
+		{"unique", "--user_name", "张三", hit, false},
+		{"ambiguous", "--user_name", "张三", other + "," + hit, true},
+		{"confirmed", "--user", "ou_colleague", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, out, _, reg := memoryGraphTestFactory(t)
+			lookup := &httpmock.Stub{Method: "POST", URL: contact, RawBody: []byte(`{"code":0,"data":{"items":[` + tc.items + `],"has_more":false}}`)}
+			if tc.items != "" {
+				reg.Register(lookup)
+			}
+			graph := &httpmock.Stub{Method: "POST", URL: "https://open.feishu-pre.cn" + graphQueryPath, Reusable: true, RawBody: []byte(`{"code":0,"data":{"data":{"nodes":[],"edges":[]}}}`)}
+			if !tc.confirm {
+				reg.Register(graph)
+			}
+			err := runMemoryShortcut(t, MemoryGraphRange, []string{"+graph-range", tc.selector, tc.value, "--start-time-sec", "100", "--end-time-sec", "86501", "--as", "user", "--format", "ndjson"}, f, out)
+			reg.Verify(t)
+			if tc.items != "" && (len(lookup.CapturedBodies) != 1 || !bytes.Contains(lookup.CapturedBodies[0], []byte("张三")) || lookup.CapturedHeaders.Get("X-Tt-Env") != "ppe_trajectory_real_time") {
+				t.Fatal("expected one same-lane name lookup")
+			}
+			if tc.confirm {
+				var envelope bytes.Buffer
+				if !errs.IsConfirmationRequired(err) || !output.WriteTypedErrorEnvelope(&envelope, err, "user") || !strings.Contains(envelope.String(), "ou_other") || !strings.Contains(envelope.String(), "ou_colleague") || out.Len() != 0 {
+					t.Fatalf("expected only a selection prompt, got %v", err)
+				}
+				return
+			}
+			if err != nil || len(graph.CapturedBodies) != 2 || graph.CapturedHeaders.Get("X-Tt-Env") != "ppe_trajectory_real_time" {
+				t.Fatalf("expected two PRE graph windows, got %v", err)
+			}
+			for _, body := range graph.CapturedBodies {
+				var req map[string]any
+				if json.Unmarshal(body, &req) != nil || req["user_id"] != "ou_colleague" || len(req) != 2 {
+					t.Fatal("unexpected target or name forwarded to graph")
+				}
+			}
+		})
+	}
+}
+
+func TestGraphRangeNameValidation(t *testing.T) {
+	for _, args := range [][]string{{"--user_name="}, {"--user_name", "张三", "--user", "ou_example"}} {
+		f, out, _, reg := memoryGraphTestFactory(t)
+		err := runMemoryShortcut(t, MemoryGraphRange, append([]string{"+graph-range", "--start-time-sec", "100", "--end-time-sec", "101", "--as", "user"}, args...), f, out)
+		var validation *errs.ValidationError
+		if !errors.As(err, &validation) || validation.Param != "--user_name" || out.Len() != 0 {
+			t.Fatal(err)
+		}
+		reg.Verify(t)
 	}
 }

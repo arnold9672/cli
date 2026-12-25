@@ -55,13 +55,14 @@ trajectory-cli download --user colleague@example.com --sources im \
   --output ./export-colleague
 ```
 
-下载必须显式提供来源。省略 `--user` 时下载本人轨迹，无需加入白名单。`--user` 接受邮箱或当前应用下的 OpenID（`ou_...`）。
+下载必须显式提供来源。未指定目标时下载本人轨迹，无需加入白名单。`--user` 接受邮箱或当前应用下的 OpenID（`ou_...`）。
 
 下载他人轨迹仅支持 BOE 环境和管理员授权租户。服务端会校验操作人与目标用户是否在同一租户、操作人是否在下载白名单内并具备跨人授权。不得将目标身份用作登录身份。
 
-- 仅邮箱模式额外需要用户权限 `contact:user:search`。CLI 使用同一 profile 和用户身份，在相同 PRE 域名及 PPE 泳道调用 `POST /open-apis/contact/v3/users/search`，按邮箱或企业邮箱完整匹配，忽略大小写。每次下载只解析一次，所有窗口和续页复用该 OpenID。
+- 姓名和邮箱模式额外需要用户权限 `contact:user:search`。CLI 使用同一 profile 和用户身份，在相同 PRE 域名及 PPE 泳道调用 `POST /open-apis/contact/v3/users/search`。邮箱按普通邮箱或企业邮箱完整匹配，忽略大小写。每次下载只解析一次，所有窗口和续页复用该 OpenID。
+- 按姓名搜索可将 `--user colleague@example.com` 替换为 `--user_name "张三"`。只在结果完整且唯一一人姓名精确匹配时继续。需确认时返回退出码 10 及 `error.candidates`，不创建目录。用户确认后改用 `--user <open_id>` 重试，不要同时传两个参数。
 - 若查询结果不完整、无法确认同租户、未匹配或匹配了多个用户，CLI 会停止，不会退回本人。可改用当前 profile 取得的 OpenID。其他应用提供的 OpenID 可能触发 `99992361 open_id cross app`。
-- 邮箱模式下 `--dry-run` 只显示解析步骤和占位符 `<resolved_open_id>`，不会访问通讯录或验证目标身份。
+- 姓名和邮箱模式下 `--dry-run` 只显示解析步骤和占位符 `<resolved_open_id>`，不会访问通讯录或验证目标身份。
 
 指定当前工作目录下尚不存在的相对目录。目录权限为 0700，文件权限为 0600。命令逐窗串行处理，每个窗口自动翻完所有页后再进入下一个窗口，所有窗口按顺序写入同一份 JSONL，CLI 逐条保留服务端返回的记录。开启 `--content` 后独立续取每条的正文。
 
@@ -77,6 +78,6 @@ go test ./cmd/trajectory-cli ./tests/cli_e2e/trajectory
 go vet ./cmd/trajectory-cli ./tests/cli_e2e/trajectory
 ```
 
-真实请求需显式设置 `TRAJECTORY_LIVE_MODE=query` 或 `download`，同时指定 `TRAJECTORY_START` 和 `TRAJECTORY_END`，运行 `go test -count=1 ./tests/cli_e2e/trajectory -run TestLiveSelf`。只使用当前登录人的 IM 数据，下载文件随测试临时目录清理。测试本人邮箱路径时，另设 `TRAJECTORY_SELF_EMAIL` 为本人邮箱并使用下载模式。
+真实请求需显式设置 `TRAJECTORY_LIVE_MODE=query` 或 `download`，同时指定 `TRAJECTORY_START` 和 `TRAJECTORY_END`，运行 `go test -count=1 ./tests/cli_e2e/trajectory -run TestLiveSelf`。只使用当前登录人的 IM 数据，下载文件随测试临时目录清理。测试本人邮箱路径时，另设 `TRAJECTORY_SELF_EMAIL` 为本人邮箱并使用下载模式。测试姓名路径时改设 `TRAJECTORY_SELF_NAME` 为本人唯一全名。
 
 要验证跨窗查询，设置 `TRAJECTORY_LIVE_MODE=windows` 和 RFC3339 格式的 `TRAJECTORY_START`，运行 `go test -count=1 ./tests/cli_e2e/trajectory -run TestLiveQueryWindows`。测试对比本人连续 8 天的会议离会事件和分别请求 7 天、1 天的结果，两个窗口都有数据且合计不超过 100 条时会校验跨窗翻页。

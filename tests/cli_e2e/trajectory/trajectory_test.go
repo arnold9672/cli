@@ -60,25 +60,29 @@ func TestDryRun(t *testing.T) {
 	}
 }
 
-func TestDryRunEmail(t *testing.T) {
-	t.Setenv("LARKSUITE_CLI_CONFIG_DIR", t.TempDir())
-	const email = "colleague@example.com"
-	c := exec.Command(binary(t), "download", "--dry-run", "--user", email, "--sources", "im", "--start", "1797782400000", "--end", "1797868800000", "--output", "export")
-	c.Dir = t.TempDir()
-	b, err := c.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var v struct {
-		Data struct {
-			Lookup struct{ URL, Scope string } `json:"target_lookup"`
-			Body   struct {
-				Target string `json:"target_user_id"`
+func TestDryRunTarget(t *testing.T) {
+	bin := binary(t)
+	for _, target := range []struct{ flag, value string }{{"--user", "colleague@example.com"}, {"--user_name", "张三"}} {
+		t.Run(target.flag, func(t *testing.T) {
+			t.Setenv("LARKSUITE_CLI_CONFIG_DIR", t.TempDir())
+			c := exec.Command(bin, "download", "--dry-run", target.flag, target.value, "--sources", "im", "--start", "1797782400000", "--end", "1797868800000", "--output", "export")
+			c.Dir = t.TempDir()
+			b, err := c.Output()
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
-	}
-	if json.Unmarshal(b, &v) != nil || bytes.Contains(b, []byte(email)) || v.Data.Lookup.URL != "https://open.feishu-pre.cn/open-apis/contact/v3/users/search" || v.Data.Lookup.Scope != "contact:user:search" || v.Data.Body.Target != "<resolved_open_id>" {
-		t.Fatal("unexpected email lookup preview")
+			var v struct {
+				Data struct {
+					Lookup struct{ URL, Scope string } `json:"target_lookup"`
+					Body   struct {
+						Target string `json:"target_user_id"`
+					}
+				}
+			}
+			if json.Unmarshal(b, &v) != nil || bytes.Contains(b, []byte(target.value)) || v.Data.Lookup.URL != "https://open.feishu-pre.cn/open-apis/contact/v3/users/search" || v.Data.Lookup.Scope != "contact:user:search" || v.Data.Body.Target != "<resolved_open_id>" {
+				t.Fatal("unexpected target lookup preview")
+			}
+		})
 	}
 }
 
@@ -131,7 +135,9 @@ func TestLiveSelf(t *testing.T) {
 	args := []string{mode, "--sources", "im", "--start", os.Getenv("TRAJECTORY_START"), "--end", os.Getenv("TRAJECTORY_END")}
 	if mode == "download" {
 		args = append(args, "--output", "self")
-		if email := os.Getenv("TRAJECTORY_SELF_EMAIL"); email != "" {
+		if name := os.Getenv("TRAJECTORY_SELF_NAME"); name != "" {
+			args = append(args, "--user_name", name)
+		} else if email := os.Getenv("TRAJECTORY_SELF_EMAIL"); email != "" {
 			args = append(args, "--user", email)
 		}
 	}

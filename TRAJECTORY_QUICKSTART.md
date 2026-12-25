@@ -14,11 +14,11 @@ trajectory-cli --help
 lark-memory-cli memory +graph-range --help
 ```
 
-已有该分支的本地副本时，在仓库执行 `git pull --ff-only && make install-trajectory-tools` 即可同时升级。新终端也要设置上述 `PATH`。用 `lark-cli auth status` 检查登录态；需要授权时由本人执行 `lark-cli auth login --scope "memory:hub"`。按邮箱查人时改用 `--scope "memory:hub contact:user:search"`。使用多个 profile 时，登录和查询使用同一 `--profile`。
+已有该分支的本地副本时，在仓库执行 `git pull --ff-only && make install-trajectory-tools` 即可同时升级。新终端也要设置上述 `PATH`。用 `lark-cli auth status` 检查登录态；需要授权时由本人执行 `lark-cli auth login --scope "memory:hub"`。按姓名或邮箱查人时改用 `--scope "memory:hub contact:user:search"`。使用多个 profile 时，登录和查询使用同一 `--profile`。
 
 ## 2. 命令与参数
 
-下面的命令都取最近一小时。将 `colleague@example.com` 换为同租户用户的完整邮箱。
+下面的命令都取最近一小时。将 `张三` 或 `colleague@example.com` 换为已获授权的同租户同事姓名或邮箱。
 
 ```sh
 END_SEC=$(date +%s)
@@ -35,19 +35,24 @@ trajectory-cli download --start "$START_MS" --end "$END_MS" --sources im,doc,vc 
 # 下载已获授权的同租户同事轨迹
 trajectory-cli download --start "$START_MS" --end "$END_MS" --sources im --user colleague@example.com --output ./team-export
 
-# 查 Memory Graph；省略 --user 查本人
-lark-memory-cli memory +graph-range --as user --user colleague@example.com \
+# 邮箱搜不到时，可直接按姓名下载
+trajectory-cli download --start "$START_MS" --end "$END_MS" --sources im --user_name "张三" --output ./name-export
+
+# 按姓名查 Memory Graph
+lark-memory-cli memory +graph-range --as user --user_name "张三" \
   --start-time-sec "$START_SEC" --end-time-sec "$END_SEC" --format ndjson
 ```
+
+**遇到重名怎么办？** 两个命令都只在结果完整、仅有一人且姓名精确匹配时自动继续。重名、仅模糊匹配或还有下一页时，CLI 退出并在 stderr 的 `error.candidates` 列出可见候选（退出码 10）。请让用户按姓名、部门或邮箱确认，再把原命令的 `--user_name "张三"` 换成 `--user <open_id>`，保持同一 `--profile`。不要默认选第一人。`error.has_more=true` 时可输入更完整的姓名缩小范围。没有可用候选时停止，不会改查本人。
 
 | 参数 | 轨迹 `query` / `download` | Memory `+graph-range` |
 | --- | --- | --- |
 | 时间 | `--start` / `--end`：RFC3339 或 Unix **毫秒**，含开始、不含结束；超过 7 天自动串行分段。 | `--start-time-sec` / `--end-time-sec`：Unix **秒**，一次命令最多 7 天。 |
-| 身份与目标 | `query` 只查本人；`download` 默认本人，`--user` 可填同租户邮箱或当前应用下的 OpenID。 | `--as user` 使用登录人身份；`--user` 填同租户邮箱，省略时查本人。 |
+| 身份与目标 | `query` 只查本人。`download` 默认本人，可用 `--user_name` 指定姓名或 `--user` 指定邮箱或当前应用的 OpenID。 | `--as user` 使用登录人身份。目标参数与 `download` 相同，省略时查本人。 |
 | 内容与输出 | `--sources` 可选 `im`（消息）、`doc`（文档）、`vc`（会议）；默认元数据，`--content` 取可见正文。`query` 用 `--page-size` 指定页大小，`download` 用 `--output` 指定新目录。 | `--format ndjson` 按行输出，便于 Agent 处理；也可用 `--format json`。 |
-| 预览 | `--dry-run` 离线预览请求。 | `--dry-run` 预览邮箱解析步骤和分窗请求。 |
+| 预览 | `--dry-run` 离线预览请求。 | `--dry-run` 预览姓名或邮箱解析步骤和分窗请求。 |
 
-轨迹命令和指定 `--user` 的 Graph 查询连接飞书 PRE 的 `ppe_trajectory_real_time` 泳道；Graph 省略 `--user` 时沿用原有路由。本人查询及下载无需跨人白名单；访问他人数据要求同租户、管理员授权且操作人已加白。跨人轨迹下载仅支持 BOE 环境和管理员授权租户。
+`--user_name` 与 `--user` 不能同时使用。轨迹命令和指定目标的 Graph 查询连接飞书 PRE 的 `ppe_trajectory_real_time` 泳道。Graph 未指定目标时沿用原有路由。本人查询及下载无需跨人白名单；访问他人数据要求同租户、管理员授权且操作人已加白。跨人轨迹下载仅支持 BOE 环境和管理员授权租户。
 
 ## 3. 轨迹结果与字段
 

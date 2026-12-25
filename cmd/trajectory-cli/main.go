@@ -76,7 +76,7 @@ func command(out, stderr io.Writer, factory func(string) *cmdutil.Factory) *cobr
 	root.PersistentFlags().StringVar(&profile, "profile", "", "lark-cli profile (user access, memory:hub)")
 	for _, mode := range []string{"query", "download"} {
 		r := request{Mode: mode}
-		var start, end, dir, user string
+		var start, end, dir string
 		var dry bool
 		c := &cobra.Command{Use: mode, Short: "Return one page of your own trajectory as JSON", Args: func(_ *cobra.Command, args []string) error {
 			if len(args) > 0 {
@@ -99,7 +99,8 @@ func command(out, stderr io.Writer, factory func(string) *cmdutil.Factory) *cobr
 		} else {
 			c.Short = "Export all pages to a new private directory"
 			f.StringVar(&dir, "output", "", "new directory under the working directory (required)")
-			f.StringVar(&user, "user", "", "same-tenant OpenID or email (email lookup needs contact:user:search; default: self)")
+			f.String("user", "", "same-tenant OpenID or email (email lookup needs contact:user:search; default: self)")
+			f.String("user_name", "", "same-tenant name (contact:user:search); confirm ambiguous matches with --user <open_id>")
 		}
 		c.RunE = func(cmd *cobra.Command, _ []string) error {
 			var err error
@@ -138,18 +139,13 @@ func command(out, stderr io.Writer, factory func(string) *cmdutil.Factory) *cobr
 					}
 				}
 			}
-			var email string
+			var target memorypre.Target
 			if mode == "download" {
-				if f.Changed("user") {
-					switch {
-					case memorypre.ValidOpenID(user):
-						r.Target = user
-					case memorypre.ValidEmail(user):
-						email = user
-					default:
-						return invalid("--user", "expected an application OpenID (ou_...) or a single email address")
-					}
+				target, err = memorypre.ParseTarget(f)
+				if err != nil {
+					return err
 				}
+				r.Target = target.OpenID
 				if strings.TrimSpace(dir) == "" {
 					return invalid("--output", "specify a new output directory")
 				}
@@ -169,11 +165,11 @@ func command(out, stderr io.Writer, factory func(string) *cmdutil.Factory) *cobr
 				return err
 			}
 			if dry {
-				if email != "" {
+				if target.NeedsLookup() {
 					first.Target = "<resolved_open_id>"
 				}
 				preview := map[string]any{"method": "POST", "url": baseURL + path, "headers": memorypre.Headers(), "body": first}
-				if email != "" {
+				if target.NeedsLookup() {
 					preview["target_lookup"] = map[string]string{"method": "POST", "url": baseURL + contactPath, "scope": "contact:user:search"}
 				}
 				if r.End-r.Start > windowMS {
@@ -185,8 +181,8 @@ func command(out, stderr io.Writer, factory func(string) *cmdutil.Factory) *cobr
 			if err != nil {
 				return err
 			}
-			if email != "" {
-				r.Target, err = memorypre.ResolveEmail(cmd.Context(), api, email, "trajectory-cli download")
+			if target.NeedsLookup() {
+				r.Target, err = target.Resolve(cmd.Context(), api, "trajectory-cli download")
 				if err != nil {
 					return err
 				}

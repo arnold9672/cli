@@ -339,10 +339,11 @@ LARKSUITE_CLI_MEMORY_TT_ENV='<ppe_env>' \
 ## 查询 Memory Graph 历史数据
 
 `memory +graph-range` 默认查询当前登录用户的历史节点和边。在 `jhn_trajectory` 分支上，可用
-`--user colleague@example.com` 查询同租户授权目标。按邮箱查询需要 `contact:user:search`，
+`--user_name "张三"` 或 `--user colleague@example.com` 查询同租户授权目标。按姓名或邮箱查询需要 `contact:user:search`，
 CLI 通过当前应用的通讯录解析 OpenID，所有时间窗复用该目标。通讯录和 Graph 请求均固定走
 飞书 PRE 的 `ppe_trajectory_real_time` 泳道。操作人使用自己的 `memory:hub` 用户授权，跨人访问须获管理员授权。
-见[分支安装与跨人使用示例](TRAJECTORY_QUICKSTART.md#4-按邮箱查询-memory-graph)。
+遇到重名或非唯一精确命中时，请让用户确认 `error.candidates` 中的人选，改用同一应用的 `--user <open_id>` 重试。
+见[分支安装与跨人使用示例](TRAJECTORY_QUICKSTART.md#2-命令与参数)。
 
 登录态没有有效 `open_id` 时，请先执行：
 

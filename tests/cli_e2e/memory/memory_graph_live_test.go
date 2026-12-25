@@ -31,6 +31,14 @@ func TestMemoryGraphRangeEmailLive(t *testing.T) {
 	testGraphRangeLive(t, []string{"--user", email})
 }
 
+func TestMemoryGraphRangeSelfNameLive(t *testing.T) {
+	name := os.Getenv("TEST_GRAPH_RANGE_SELF_NAME")
+	if name == "" {
+		t.Skip("set TEST_GRAPH_RANGE_SELF_NAME to your own unique full name")
+	}
+	testGraphRangeLive(t, []string{"--user_name", name})
+}
+
 func testGraphRangeLive(t *testing.T, extra []string) {
 	t.Helper()
 	if os.Getenv("TEST_USER_ACCESS_TOKEN") == "" {

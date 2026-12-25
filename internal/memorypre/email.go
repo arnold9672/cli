@@ -4,13 +4,11 @@
 package memorypre
 
 import (
-	"context"
 	"net/mail"
 	"regexp"
 	"strings"
 
 	"code.byted.org/lark_search/larksuite-cli/errs"
-	"code.byted.org/lark_search/larksuite-cli/internal/client"
 )
 
 const ContactPath = "/open-apis/contact/v3/users/search"
@@ -26,30 +24,21 @@ func ValidEmail(value string) bool {
 
 type contactResults struct {
 	Items []struct {
-		ID   string `json:"id"`
-		Meta struct {
-			Email       string `json:"mail_address"`
-			Enterprise  string `json:"enterprise_mail_address"`
-			CrossTenant *bool  `json:"is_cross_tenant"`
+		ID          string `json:"id"`
+		DisplayInfo string `json:"display_info"`
+		Meta        struct {
+			Names       map[string]string `json:"i18n_names"`
+			Email       string            `json:"mail_address"`
+			Enterprise  string            `json:"enterprise_mail_address"`
+			CrossTenant *bool             `json:"is_cross_tenant"`
 		} `json:"meta_data"`
 	} `json:"items"`
 	HasMore *bool `json:"has_more"`
 }
 
-func EmailSearchBody(email string) map[string]any {
-	return map[string]any{"query": email, "filter": map[string]bool{"exclude_outer_contact": true}}
-}
-
 // Search can return fuzzy matches. Only an exact, unambiguous address in the
 // caller's tenant may become the target. The server still checks access.
-func ResolveEmail(ctx context.Context, api *client.APIClient, email, command string) (string, error) {
-	data, id, err := Post[contactResults](ctx, api, command, client.RawApiRequest{
-		URL: ContactPath, Params: map[string]any{"page_size": 30},
-		Data: EmailSearchBody(email),
-	})
-	if err != nil {
-		return "", err
-	}
+func (data *contactResults) resolveEmail(email, id string) (string, error) {
 	fail := func(msg string) error {
 		return errs.NewValidationError(errs.SubtypeFailedPrecondition, "%s", msg).WithParam("--user").WithLogID(id).WithHint("check the exact email address and its visibility to the current application")
 	}
